@@ -1903,6 +1903,158 @@
         }
         drawBoletim();
       }
+      function abrirModalBoletimAluno(aluno, turma) {
+        if (!aluno) return;
+        const turmaObj = turma || db.turmas.find(t => Number(t.id) === Number(aluno.turmaId)) || { id: aluno.turmaId, nome: 'Turma' };
+        const todasAvals = (Array.isArray(db.avaliacoes) ? db.avaliacoes : []).filter(a => Number(a.turmaId) === Number(turmaObj.id));
+        const showRot = isRoteirosVisiveis();
+        const fmtNum = (n) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+
+        const periodosPresentes = [];
+        todasAvals.forEach(a => {
+          const p = a.periodo || 'Geral';
+          if (p !== 'Geral' && !periodosPresentes.includes(p)) periodosPresentes.push(p);
+        });
+        periodosPresentes.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+        const temPeriodos = periodosPresentes.length > 0;
+        let filtroPeriodo = temPeriodos ? periodosPresentes[0] : 'geral';
+
+        const atestadosAluno = (Array.isArray(db.atestados) ? db.atestados : []).filter(at => Number(at.alunoId) === Number(aluno.id));
+
+        function drawIndividual() {
+          const ehFinal = temPeriodos && filtroPeriodo === 'final';
+          const rotNum = showRot ? calcularNotaRoteirosNum(aluno) : 0;
+          const avalsFiltradas = ehFinal
+            ? todasAvals
+            : (temPeriodos ? todasAvals.filter(a => (a.periodo || 'Geral') === filtroPeriodo) : todasAvals);
+
+          let linhasDetalhe = [];
+          let totalExibido = 0;
+
+          if (ehFinal) {
+            const valsPer = periodosPresentes.map(p => {
+              const somaAv = todasAvals
+                .filter(av => (av.periodo || 'Geral') === p)
+                .reduce((s, av) => s + Number((av.notas && av.notas[aluno.id]) || 0), 0);
+              const totP = +(somaAv + rotNum).toFixed(2);
+              linhasDetalhe.push({ titulo: p, sub: 'Total do período', valor: fmtNum(totP) });
+              return totP;
+            });
+            totalExibido = valsPer.length ? +(valsPer.reduce((s, v) => s + v, 0) / valsPer.length).toFixed(2) : 0;
+          } else {
+            let somaAv = 0;
+            linhasDetalhe = avalsFiltradas.map(av => {
+              const hasNota = av.notas && av.notas[aluno.id] !== undefined && av.notas[aluno.id] !== '';
+              const n = hasNota ? Number(av.notas[aluno.id]) : 0;
+              somaAv += n;
+              return {
+                titulo: `${av.titulo} (${abreviarAvaliacao(av)})`,
+                sub: `Máx. ${fmtNum(av.valorMax)} pts`,
+                valor: hasNota ? fmtNum(n) : '—'
+              };
+            });
+            totalExibido = +(somaAv + rotNum).toFixed(2);
+          }
+
+          abrirModal(`
+            <div class="flex items-center justify-between mb-2.5">
+              <div>
+                <h3 class="font-bold text-lg">Boletim — ${escapeHtml(aluno.apelido)}</h3>
+                <p class="text-[11px] text-gray-400">${escapeHtml(turmaObj.nome)}${ehFinal ? ' · MF = média aritmética' : ''}</p>
+              </div>
+              <button id="btn-fechar-modal" class="text-gray-400 text-xl px-2">&times;</button>
+            </div>
+
+            ${temPeriodos ? `
+              <div class="flex flex-wrap gap-1.5 mb-3">
+                ${periodosPresentes.map(p => `
+                  <button type="button" data-bol-ind-per="${escapeHtml(p)}" class="btn-bol-ind-per px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${filtroPeriodo === p ? 'glass-gold-btn' : 'glass-pill text-gray-200'}">${escapeHtml(p)}</button>
+                `).join('')}
+                <button type="button" data-bol-ind-per="final" class="btn-bol-ind-per px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${ehFinal ? 'glass-gold-btn' : 'glass-pill text-cyan-300'}">Final (MF)</button>
+              </div>
+            ` : ''}
+
+            <div class="grid ${showRot ? 'grid-cols-3' : 'grid-cols-2'} gap-2 mb-3">
+              <div class="glass-pill rounded-2xl p-2.5 text-center">
+                <div class="text-[10px] text-gray-400">${escapeHtml(db.config.moedaPlural)}</div>
+                <div class="text-sm font-extrabold text-amarelo">${aluno.saldo}</div>
+              </div>
+              ${showRot ? `
+                <div class="glass-pill rounded-2xl p-2.5 text-center">
+                  <div class="text-[10px] text-gray-400">Roteiros</div>
+                  <div class="text-sm font-extrabold text-purple-200">${fmtNum(rotNum)}</div>
+                </div>
+              ` : ''}
+              <div class="glass-pill rounded-2xl p-2.5 text-center">
+                <div class="text-[10px] text-gray-400">${ehFinal ? 'Média Final (MF)' : 'Total'}</div>
+                <div class="text-sm font-extrabold text-emerald-300">${fmtNum(totalExibido)}</div>
+              </div>
+            </div>
+
+            ${linhasDetalhe.length > 0 ? `
+              <div class="mb-3 space-y-1.5 max-h-[34vh] overflow-y-auto pr-0.5">
+                ${linhasDetalhe.map(item => `
+                  <div class="glass-card rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                    <div class="min-w-0 pr-2">
+                      <div class="font-bold truncate">${escapeHtml(item.titulo)}</div>
+                      <div class="text-[10px] text-gray-400">${escapeHtml(item.sub)}</div>
+                    </div>
+                    <span class="font-extrabold text-cyan-300 shrink-0">${item.valor}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : (!showRot ? `<p class="text-xs text-gray-400 text-center py-3 mb-2">Nenhuma avaliação lançada neste período.</p>` : '')}
+
+            ${atestadosAluno.length > 0 ? `
+              <div class="mb-3">
+                <div class="text-[11px] font-bold text-gray-300 mb-1.5">Atestados (${atestadosAluno.length})</div>
+                <div class="space-y-1.5 max-h-28 overflow-y-auto pr-0.5">
+                  ${atestadosAluno.map(at => {
+                    const pInfo = periodoECorAtestado(at.dataInicio, turmaObj);
+                    return `
+                      <div class="glass-pill rounded-xl px-3 py-1.5 text-[11px] flex items-center justify-between gap-2" style="border-left: 4px solid ${pInfo.bg};">
+                        <div class="min-w-0">
+                          <span class="font-bold text-amarelo">${escapeHtml(at.motivo)}</span>
+                          <span class="text-gray-300"> · ${formatarDataBR(at.dataInicio)} → ${formatarDataBR(at.dataFim)} (${at.dias}d)</span>
+                        </div>
+                        <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0" style="background:${pInfo.bg};color:${pInfo.text};">${escapeHtml(pInfo.label)}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <button id="btn-copiar-bol-ind" type="button" class="w-full glass-gold-btn text-xs font-extrabold py-2.5 rounded-xl">Copiar Boletim do Estudante</button>
+          `);
+
+          document.getElementById('btn-fechar-modal').onclick = fecharModal;
+          document.querySelectorAll('.btn-bol-ind-per').forEach(b => {
+            b.onclick = () => {
+              filtroPeriodo = b.dataset.bolIndPer;
+              drawIndividual();
+            };
+          });
+          document.getElementById('btn-copiar-bol-ind').onclick = async () => {
+            const perNome = ehFinal ? 'Final (MF)' : (temPeriodos ? filtroPeriodo : 'Geral');
+            const linhasTxt = [
+              `Boletim — ${aluno.apelido} (${turmaObj.nome}) [${perNome}]`,
+              `${db.config.moedaPlural}: ${aluno.saldo}`,
+              ...linhasDetalhe.map(i => `- ${i.titulo}: ${i.valor}`),
+              ...(showRot ? [`Roteiros: ${fmtNum(rotNum)}`] : []),
+              `${ehFinal ? 'MF' : 'Total'}: ${fmtNum(totalExibido)}`
+            ].join('\n');
+            try {
+              await navigator.clipboard.writeText(linhasTxt);
+              toast('Boletim individual copiado!', 'sucesso');
+            } catch (e) {
+              toast('Não foi possível copiar automaticamente.', 'info');
+            }
+          };
+        }
+        drawIndividual();
+      }
+
 
       function iconeMoedaImg(sizeClass = 'w-4 h-4') {
         const src = db.config.moedaIcone || IPE_ICON_DEFAULT;
@@ -3808,6 +3960,7 @@
                 const cargo = cargosDaTurma(turma.id).find(c => getOcupanteCargo(c, turma.id) === a.id);
                 return `
                   <button data-aluno-id="${a.id}" class="card-aluno relative text-center p-4 rounded-3xl glass-card transition flex flex-col items-center ${sel ? '!border-[#FFD600] ring-2 ring-[#FFD600]/40' : 'hover:border-white/30'}">
+                    <span data-boletim-aluno="${a.id}" title="Boletim individual do estudante" class="btn-boletim-aluno absolute top-2.5 left-2.5 w-7 h-7 rounded-full glass-pill flex items-center justify-center text-emerald-300 hover:text-amarelo">${svgIcon('clipboardCheck', 'w-3.5 h-3.5')}</span>
                     <span data-menu-aluno="${a.id}" title="Editar estudante (nome, turma, ícone)" class="btn-menu-aluno absolute top-2.5 right-2.5 w-7 h-7 rounded-full glass-pill flex items-center justify-center text-gray-300 hover:text-amarelo">${svgIcon('pencil', 'w-3.5 h-3.5')}</span>
                     <div class="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white/95 mb-2.5">${renderAvatar(a.avatarId, 'w-7 h-7')}</div>
                     <div class="font-bold text-sm truncate w-full">${escapeHtml(a.apelido)}</div>
@@ -4761,6 +4914,14 @@
             });
             return;
           }
+          document.querySelectorAll('.btn-boletim-aluno').forEach(b => {
+            b.onclick = (ev) => {
+              ev.stopPropagation();
+              const al = db.usuarios.find(u => u.id === Number(b.dataset.boletimAluno));
+              const turmaObj = db.turmas.find(t => t.id === session.turmaAtualId) || db.turmas[0];
+              if (al) abrirModalBoletimAluno(al, turmaObj);
+            };
+          });
           document.querySelectorAll('.btn-menu-aluno').forEach(b => {
             b.onclick = (ev) => {
               ev.stopPropagation();
