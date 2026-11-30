@@ -3112,12 +3112,12 @@
       function bindLogin() {
         const btnBioLogin = document.getElementById('btn-login-digital');
         if (btnBioLogin) {
-          btnBioLogin.onclick = async () => {
+          const tentarLoginDigital = async (silencioso = false) => {
             const loginSalvo = getContaBioLogin();
             if (!loginSalvo) return;
             try {
               const ok = await verificarBiometriaWeb();
-              if (!ok) { toast('Digital não confirmada.', 'erro'); return; }
+              if (!ok) { if (!silencioso) toast('Digital não confirmada.', 'erro'); return; }
               let conta = (db.contas || []).find(c => c.login.toLowerCase() === loginSalvo);
               if (!conta) {
                 try {
@@ -3128,7 +3128,7 @@
                   }
                 } catch (e) {}
               }
-              if (!conta) { toast('Conta não encontrada.', 'erro'); return; }
+              if (!conta) { if (!silencioso) toast('Conta não encontrada.', 'erro'); return; }
               session.contaAtiva = conta;
               trocarEscolaAtiva(conta.escola_id || db.escolas[0]?.id);
               const h = encontrarHorarioAtivoAgora();
@@ -3148,9 +3148,18 @@
                 }
               }).catch(() => {});
             } catch (err) {
-              toast('Não foi possível validar a digital neste navegador.', 'erro');
+              if (!silencioso) toast('Não foi possível validar a digital neste navegador.', 'erro');
             }
           };
+          btnBioLogin.onclick = () => tentarLoginDigital(false);
+          if (!window._autoBioSolicitada) {
+            window._autoBioSolicitada = true;
+            setTimeout(() => {
+              if (session.modo === 'login' && document.getElementById('btn-login-digital')) {
+                tentarLoginDigital(true);
+              }
+            }, 180);
+          }
         }
         const inpUser = document.getElementById('inp-login-user');
         const inpPass = document.getElementById('inp-login-pass');
