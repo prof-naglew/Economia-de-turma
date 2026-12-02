@@ -1117,7 +1117,7 @@
           ? `<img src="${broche.img}" alt="${escapeHtml(broche.nome)}" class="${sizeClass} rounded-full object-cover ${cls}" />`
           : `<div class="${cls} inline-flex items-center justify-center">${svgBrocheBloco2(broche, sizeClass)}</div>`;
         if (unlocked && doubled) {
-          return `<div class="relative inline-flex items-center justify-center">${inner}<svg viewBox="0 0 24 24" aria-label="Pontuação dobrada (2x)" class="pointer-events-none absolute inset-0 m-auto w-7 h-7 drop-shadow-[0_0_3px_rgba(255,255,255,0.95)]"><path d="M5 5L19 19M19 5L5 19" stroke="#09090D" stroke-width="4" stroke-linecap="round"/></svg></div>`;
+          return `<div class="relative inline-flex items-center justify-center">${inner}<svg viewBox="0 0 24 24" aria-label="Pontuação dobrada (2x)" class="pointer-events-none absolute inset-0 m-auto w-8 h-8 drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"><path d="M5 5L19 19M19 5L5 19" stroke="#FFFFFF" stroke-width="6.8" stroke-linecap="round"/><path d="M5 5L19 19M19 5L5 19" stroke="#09090D" stroke-width="3.8" stroke-linecap="round"/></svg></div>`;
         }
         return inner;
       }
@@ -1160,15 +1160,29 @@
           window.innerWidth < 768;
       }
 
+      const DEFAULT_PESOS_ROTEIROS = {
+        '6': { b1: 1.2, b2: 2.4, ext: 1.0 },
+        '7': { b1: 0.6, b2: 2.4, ext: 1.0 },
+        '8': { b1: 0.3, b2: 1.2, ext: 1.0 },
+        '9': { b1: 0.3, b2: 0.6, ext: 1.0 }
+      };
+
+      function getPesosRoteiros(ano) {
+        const custom = db.config && db.config.pesosRoteiros && db.config.pesosRoteiros[String(ano)];
+        const base = DEFAULT_PESOS_ROTEIROS[String(ano)] || { b1: 1.2, b2: 1.2, ext: 1.0 };
+        if (!custom || typeof custom !== 'object') return { ...base };
+        return {
+          b1: (custom.b1 !== undefined && !isNaN(Number(custom.b1))) ? Number(custom.b1) : base.b1,
+          b2: (custom.b2 !== undefined && !isNaN(Number(custom.b2))) ? Number(custom.b2) : base.b2,
+          ext: (custom.ext !== undefined && !isNaN(Number(custom.ext))) ? Number(custom.ext) : base.ext
+        };
+      }
+
       function calcularNotaRoteirosNum(aluno) {
         const ano = detectarAnoAluno(aluno);
         const set = new Set(getBrochesAluno(aluno));
         const doubledSet = new Set(Array.isArray(aluno && aluno.brochesDobrados) ? aluno.brochesDobrados : []);
-        let p1 = 1.2, p2 = 1.2;
-        if (ano === '6') { p1 = 1.2; p2 = 2.4; }
-        else if (ano === '7') { p1 = 0.6; p2 = 2.4; }
-        else if (ano === '8') { p1 = 1.2; p2 = 1.2; }
-        else if (ano === '9') { p1 = 1.2; p2 = 0.6; }
+        const pesos = getPesosRoteiros(ano);
         let total = 0;
         set.forEach(id => {
           const s = String(id);
@@ -1176,9 +1190,9 @@
           if (!m) return;
           const num = Number(m[2]);
           const mult = (podeDobrarBroche(s, ano) && doubledSet.has(s)) ? 2 : 1;
-          if (num >= 41) total += 1.0;
-          else if (m[1] === 'b1') total += p1 * mult;
-          else total += p2 * mult;
+          if (num >= 41) total += pesos.ext;
+          else if (m[1] === 'b1') total += pesos.b1 * mult;
+          else total += pesos.b2 * mult;
         });
         return +total.toFixed(2);
       }
@@ -1392,11 +1406,7 @@
         const ano = detectarAnoAluno(aluno);
         const set = new Set(getBrochesAluno(aluno));
         const doubledSet = new Set(Array.isArray(aluno && aluno.brochesDobrados) ? aluno.brochesDobrados : []);
-        let p1 = 1.2, p2 = 1.2;
-        if (ano === '6') { p1 = 1.2; p2 = 2.4; }
-        else if (ano === '7') { p1 = 0.6; p2 = 2.4; }
-        else if (ano === '8') { p1 = 1.2; p2 = 1.2; }
-        else if (ano === '9') { p1 = 1.2; p2 = 0.6; }
+        const pesos = getPesosRoteiros(ano);
         let total = 0;
         set.forEach(id => {
           const s = String(id);
@@ -1404,13 +1414,9 @@
           if (!m) return;
           const num = Number(m[2]);
           const mult = (podeDobrarBroche(s, ano) && doubledSet.has(s)) ? 2 : 1;
-          if (num >= 41) {
-            total += 1.0;
-          } else if (m[1] === 'b1') {
-            total += p1 * mult;
-          } else {
-            total += p2 * mult;
-          }
+          if (num >= 41) total += pesos.ext;
+          else if (m[1] === 'b1') total += pesos.b1 * mult;
+          else total += pesos.b2 * mult;
         });
         const nota = +total.toFixed(2);
         return nota.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
@@ -4371,6 +4377,38 @@
               </button>
             </div>
 
+            ${isRoteirosVisiveis() ? `
+              <div class="glass-card rounded-3xl p-4 space-y-3">
+                <div>
+                  <h3 class="font-bold text-sm">Pontuação dos Roteiros por Ano</h3>
+                  <p class="text-[11px] text-gray-400">Defina quanto vale cada roteiro do Bloco I, Bloco II e Extra</p>
+                </div>
+                <div class="space-y-2">
+                  <div class="grid grid-cols-4 gap-2 text-[10px] font-bold text-gray-400 px-1">
+                    <span>Ano</span>
+                    <span class="text-center text-red-300">Bloco I</span>
+                    <span class="text-center text-purple-300">Bloco II</span>
+                    <span class="text-center text-amarelo">Extra</span>
+                  </div>
+                  ${['6', '7', '8', '9'].map(ano => {
+                    const p = getPesosRoteiros(ano);
+                    return `
+                      <div class="grid grid-cols-4 gap-2 items-center glass-pill rounded-2xl px-2.5 py-1.5">
+                        <span class="text-xs font-extrabold text-white">${ano}º Ano</span>
+                        <input id="peso-b1-${ano}" type="number" step="0.1" min="0" value="${p.b1}" class="w-full bg-black/30 border border-white/15 rounded-xl px-2 py-1 text-xs text-center text-white outline-none focus:border-[#FFD600]" />
+                        <input id="peso-b2-${ano}" type="number" step="0.1" min="0" value="${p.b2}" class="w-full bg-black/30 border border-white/15 rounded-xl px-2 py-1 text-xs text-center text-white outline-none focus:border-[#FFD600]" />
+                        <input id="peso-ext-${ano}" type="number" step="0.1" min="0" value="${p.ext}" class="w-full bg-black/30 border border-white/15 rounded-xl px-2 py-1 text-xs text-center text-white outline-none focus:border-[#FFD600]" />
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+                <div class="flex gap-2">
+                  <button id="btn-salvar-pesos-roteiros" type="button" class="flex-1 glass-gold-btn text-xs font-extrabold py-2 rounded-xl">Salvar Pontuações</button>
+                  <button id="btn-reset-pesos-roteiros" type="button" class="glass-pill text-xs font-bold px-3 py-2 rounded-xl text-gray-300">Padrão</button>
+                </div>
+              </div>
+            ` : ''}
+
             <p class="text-[11px] font-bold uppercase tracking-wider text-purple-300 pt-1">Dados e MateMAGICA</p>
             <div class="glass-card rounded-3xl p-4">
               <div class="flex items-center justify-between mb-2.5">
@@ -5451,6 +5489,30 @@
             if (btnAltRot) btnAltRot.onclick = () => {
               db.config.mostrarRoteiros = !isRoteirosVisiveis();
               salvarEstado();
+              render();
+            };
+            const btnSalvarPesos = document.getElementById('btn-salvar-pesos-roteiros');
+            if (btnSalvarPesos) btnSalvarPesos.onclick = () => {
+              const novos = {};
+              let erro = false;
+              ['6', '7', '8', '9'].forEach(ano => {
+                const v1 = Number(String(document.getElementById(`peso-b1-${ano}`).value || '').replace(',', '.'));
+                const v2 = Number(String(document.getElementById(`peso-b2-${ano}`).value || '').replace(',', '.'));
+                const ve = Number(String(document.getElementById(`peso-ext-${ano}`).value || '').replace(',', '.'));
+                if (isNaN(v1) || v1 < 0 || isNaN(v2) || v2 < 0 || isNaN(ve) || ve < 0) erro = true;
+                novos[ano] = { b1: +v1.toFixed(2), b2: +v2.toFixed(2), ext: +ve.toFixed(2) };
+              });
+              if (erro) { toast('Informe valores numéricos válidos (0 ou maiores).', 'erro'); return; }
+              db.config.pesosRoteiros = novos;
+              salvarEstado();
+              toast('Pontuações dos roteiros atualizadas!', 'sucesso');
+              render();
+            };
+            const btnResetPesos = document.getElementById('btn-reset-pesos-roteiros');
+            if (btnResetPesos) btnResetPesos.onclick = () => {
+              db.config.pesosRoteiros = JSON.parse(JSON.stringify(DEFAULT_PESOS_ROTEIROS));
+              salvarEstado();
+              toast('Pontuações restauradas para o padrão.', 'info');
               render();
             };
             document.getElementById('btn-alternar-tema').onclick = () => {
