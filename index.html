@@ -894,6 +894,7 @@
           pedidos: db.pedidos,
           avaliacoes: db.avaliacoes || [],
           atestados: db.atestados || [],
+          ...(db.xadrez ? { xadrez: db.xadrez } : {}),
           alunosExcluidosCEDVB: db.alunosExcluidosCEDVB || [],
           ...(db.flashcardsState ? { flashcardsState: db.flashcardsState } : {}),
           nextId: db.nextId,
@@ -915,6 +916,7 @@
         db.pedidos = est.pedidos || [];
         db.avaliacoes = est.avaliacoes || [];
         db.atestados = est.atestados || [];
+        if (est.xadrez) db.xadrez = est.xadrez;
         db.alunosExcluidosCEDVB = est.alunosExcluidosCEDVB || [];
         db.flashcardsState = est.flashcardsState || null;
         db.nextId = est.nextId || 100;
@@ -1746,6 +1748,31 @@
           overlay.innerHTML = '';
         };
       }
+
+      function abrirArenaFlashcards() {
+        const baseUrl = (db.config && db.config.flashcardsUrl ? db.config.flashcardsUrl.trim() : '') || './arena_flashcards.html';
+        let overlay = document.getElementById('overlay-flashcards');
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.id = 'overlay-flashcards';
+          overlay.className = 'fixed inset-0 z-50 flex flex-col bg-[#07070B]';
+          document.body.appendChild(overlay);
+        }
+        overlay.innerHTML = `
+          <div class="glass-header px-4 py-2.5 flex items-center justify-between">
+            <span class="font-extrabold text-sm text-amarelo">Arena de Flashcards</span>
+            <button id="btn-fechar-flashcards" class="glass-pill text-xs font-bold px-3.5 py-1.5 rounded-xl text-white">← Voltar ao App</button>
+          </div>
+          <iframe id="iframe-flashcards" src="${escapeHtml(baseUrl)}" class="flex-1 w-full border-0 bg-[#0d0d16]"></iframe>
+        `;
+        overlay.classList.remove('hidden');
+        document.getElementById('btn-fechar-flashcards').onclick = () => {
+          overlay.classList.add('hidden');
+          overlay.innerHTML = '';
+          sincronizarComNuvem(true).then(ok => { if (ok) render(); }).catch(() => {});
+        };
+      }
+
 
       function abrirModalBoletim(turma) {
         const alunos = alunosDaTurmaOrdenados(turma.id);
@@ -3584,6 +3611,7 @@
         if (session.abaProfessor === 'historico') conteudo = renderAbaHistorico();
         if (session.abaProfessor === 'config') conteudo = renderAbaConfig();
         if (session.abaProfessor === 'atestados') conteudo = renderAbaAtestados();
+        if (session.abaProfessor === 'xadrez' && isXadrezVisivel()) conteudo = renderAbaXadrez();
 
         const nav = `
           <nav class="fixed bottom-0 left-0 right-0 glass-nav z-30">
@@ -3592,6 +3620,7 @@
               ${navBtn('mercadinho', 'store', 'Loja')}
               ${navBtn('turma', 'users', 'Turmas')}
               ${navBtn('atestados', 'clipboardCheck', 'Atestados')}
+              ${isXadrezVisivel() ? navBtn('xadrez', 'crown', 'Xadrez') : ''}
               ${navBtn('historico', 'history', 'Histórico')}
               ${navBtn('entregas', 'gift', 'Entregas', pendentesCount)}
             </div>
@@ -3895,6 +3924,190 @@
         `;
       }
 
+      function isXadrezVisivel() {
+        return hojeISO() <= '2026-12-06';
+      }
+
+      function criarXadrezPadrao() {
+        return {
+          feminino: {
+            atletas: { A: 'Sofia 8º A', B: 'Gabrielle 9º A', C: 'Karen', D: 'Emanuele' },
+            partidas: [
+              { id: 1, rodada: '1ª', eq1: 'C', eq2: 'D', data: '03/12', hora: '14h30m', vencedor: '', arbitragem: '' },
+              { id: 2, rodada: '1ª', eq1: 'A', eq2: 'B', data: '03/12', hora: '15h30m', vencedor: '', arbitragem: '' },
+              { id: 3, rodada: '2ª', eq1: 'B', eq2: 'D', data: '03/12', hora: '16h30m', vencedor: '', arbitragem: '' },
+              { id: 4, rodada: '2ª', eq1: 'A', eq2: 'C', data: '04/12', hora: '14h30m', vencedor: '', arbitragem: '' },
+              { id: 5, rodada: '3ª', eq1: 'B', eq2: 'C', data: '04/12', hora: '15h30m', vencedor: '', arbitragem: '' },
+              { id: 6, rodada: '3ª', eq1: 'A', eq2: 'D', data: '04/12', hora: '16h30m', vencedor: '', arbitragem: '' }
+            ],
+            sorteioOrdem: []
+          },
+          masculino: {
+            atletas: { A: 'Bambu', B: 'Arthur Gomes', C: 'Arthur Veríssimo', D: 'Lindoclebison' },
+            partidas: [
+              { id: 1, rodada: '1ª', eq1: 'C', eq2: 'D', data: '03/12', hora: '14h30m', vencedor: '', arbitragem: '' },
+              { id: 2, rodada: '1ª', eq1: 'A', eq2: 'B', data: '03/12', hora: '15h30m', vencedor: '', arbitragem: '' },
+              { id: 3, rodada: '2ª', eq1: 'B', eq2: 'D', data: '03/12', hora: '16h30m', vencedor: '', arbitragem: '' },
+              { id: 4, rodada: '2ª', eq1: 'A', eq2: 'C', data: '04/12', hora: '14h30m', vencedor: '', arbitragem: '' },
+              { id: 5, rodada: '3ª', eq1: 'B', eq2: 'C', data: '04/12', hora: '15h30m', vencedor: '', arbitragem: '' },
+              { id: 6, rodada: '3ª', eq1: 'A', eq2: 'D', data: '04/12', hora: '16h30m', vencedor: '', arbitragem: '' }
+            ],
+            sorteioOrdem: []
+          }
+        };
+      }
+
+      function garantirEstadoXadrez() {
+        if (!db.xadrez || !db.xadrez.feminino || !db.xadrez.masculino) {
+          db.xadrez = criarXadrezPadrao();
+        }
+        return db.xadrez;
+      }
+
+      function calcularClassificacaoXadrez(chaveObj) {
+        const eqs = ['A', 'B', 'C', 'D'];
+        const stats = {};
+        eqs.forEach(e => {
+          stats[e] = { eq: e, nome: chaveObj.atletas[e], jogos: 0, vitorias: 0, empates: 0, derrotas: 0, pontos: 0 };
+        });
+        (chaveObj.partidas || []).forEach(p => {
+          if (!p.vencedor) return;
+          stats[p.eq1].jogos++;
+          stats[p.eq2].jogos++;
+          if (p.vencedor === 'EMPATE') {
+            stats[p.eq1].empates++;
+            stats[p.eq2].empates++;
+            stats[p.eq1].pontos += 2;
+            stats[p.eq2].pontos += 2;
+          } else if (p.vencedor === p.eq1) {
+            stats[p.eq1].vitorias++;
+            stats[p.eq1].pontos += 3;
+            stats[p.eq2].derrotas++;
+            stats[p.eq2].pontos += 1;
+          } else if (p.vencedor === p.eq2) {
+            stats[p.eq2].vitorias++;
+            stats[p.eq2].pontos += 3;
+            stats[p.eq1].derrotas++;
+            stats[p.eq1].pontos += 1;
+          }
+        });
+
+        const sortOrder = Array.isArray(chaveObj.sorteioOrdem) ? chaveObj.sorteioOrdem : [];
+        const lista = Object.values(stats);
+        lista.sort((a, b) => {
+          if (b.pontos !== a.pontos) return b.pontos - a.pontos;
+          if (b.vitorias !== a.vitorias) return b.vitorias - a.vitorias;
+          // 2) Confronto direto
+          const dir = (chaveObj.partidas || []).find(p =>
+            (p.eq1 === a.eq && p.eq2 === b.eq) || (p.eq1 === b.eq && p.eq2 === a.eq)
+          );
+          if (dir && dir.vencedor) {
+            if (dir.vencedor === a.eq) return -1;
+            if (dir.vencedor === b.eq) return 1;
+          }
+          // 3) Sorteio
+          const ia = sortOrder.indexOf(a.eq);
+          const ib = sortOrder.indexOf(b.eq);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          return a.eq.localeCompare(b.eq);
+        });
+        return lista;
+      }
+
+      function renderAbaXadrez() {
+        const xadrez = garantirEstadoXadrez();
+        const cat = session.xadrezCat === 'masculino' ? 'masculino' : 'feminino';
+        const chave = xadrez[cat];
+        const classif = calcularClassificacaoXadrez(chave);
+        const concluidos = chave.partidas.filter(p => Boolean(p.vencedor)).length;
+
+        return `
+          <div class="space-y-4">
+            <div class="glass-card rounded-3xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="font-extrabold text-base text-white">Xadrez · CED Vargem Bonita 2026</h2>
+                  <span class="bg-amber-500/20 border border-amber-400/40 text-amarelo text-[10px] font-extrabold px-2 py-0.5 rounded-full">Temporário</span>
+                </div>
+                <p class="text-[11px] text-gray-400 mt-0.5">Vitória: 3 pts · Derrota: 1 pt · ${concluidos}/6 partidas lançadas</p>
+              </div>
+              <button id="btn-xadrez-sorteio" type="button" title="Sortear desempate" class="glass-pill text-[11px] font-bold px-3 py-1.5 rounded-xl text-amarelo shrink-0">Sorteio</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-xadrez-cat="feminino" class="btn-xadrez-cat py-2.5 rounded-2xl text-xs font-extrabold transition ${cat === 'feminino' ? 'glass-gold-btn' : 'glass-pill text-gray-200'}">Chave Feminina</button>
+              <button type="button" data-xadrez-cat="masculino" class="btn-xadrez-cat py-2.5 rounded-2xl text-xs font-extrabold transition ${cat === 'masculino' ? 'glass-gold-btn' : 'glass-pill text-gray-200'}">Chave Masculina</button>
+            </div>
+
+            <div class="glass-card rounded-3xl p-4">
+              <div class="flex items-center justify-between mb-2.5">
+                <h3 class="font-extrabold text-sm text-white">Tabela de Classificação</h3>
+                <button id="btn-xadrez-copiar" type="button" class="glass-pill text-[11px] font-bold px-2.5 py-1 rounded-xl text-emerald-300">Copiar Pódio</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="text-[10px] uppercase text-gray-400 border-b border-white/10">
+                    <tr>
+                      <th class="py-1.5 pr-2">#</th>
+                      <th class="py-1.5 pr-2">Eq.</th>
+                      <th class="py-1.5 pr-2">Atleta</th>
+                      <th class="py-1.5 px-1.5 text-center">J</th>
+                      <th class="py-1.5 px-1.5 text-center">V</th>
+                      <th class="py-1.5 px-1.5 text-center">D</th>
+                      <th class="py-1.5 pl-1.5 text-right text-amarelo">Pts</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/10">
+                    ${classif.map((row, i) => `
+                      <tr>
+                        <td class="py-2 pr-2 font-extrabold ${i === 0 ? 'text-amarelo' : 'text-gray-400'}">${i + 1}º</td>
+                        <td class="py-2 pr-2 font-bold text-purple-200">${row.eq}</td>
+                        <td class="py-2 pr-2 font-bold text-white">${escapeHtml(row.nome)}</td>
+                        <td class="py-2 px-1.5 text-center text-gray-300">${row.jogos}</td>
+                        <td class="py-2 px-1.5 text-center text-emerald-300 font-bold">${row.vitorias}</td>
+                        <td class="py-2 px-1.5 text-center text-red-300">${row.derrotas}</td>
+                        <td class="py-2 pl-1.5 text-right font-extrabold text-amarelo">${row.pontos}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <h3 class="font-extrabold text-sm px-1 text-white">Partidas (Turno Único)</h3>
+              ${chave.partidas.map(p => {
+                const n1 = chave.atletas[p.eq1];
+                const n2 = chave.atletas[p.eq2];
+                return `
+                  <div class="glass-card rounded-3xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between text-[11px] text-gray-400">
+                      <span class="font-bold text-purple-200">${p.rodada} Rodada · Jogo ${p.id}</span>
+                      <span>${p.data} às ${p.hora}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq1}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq1 ? 'glass-gold-btn' : 'glass-pill text-white hover:border-[#FFD600]/50'}">
+                        <div class="text-[10px] opacity-75">Equipe ${p.eq1}</div>
+                        <div class="truncate">${escapeHtml(n1)}</div>
+                      </button>
+                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq2}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq2 ? 'glass-gold-btn' : 'glass-pill text-white hover:border-[#FFD600]/50'}">
+                        <div class="text-[10px] opacity-75">Equipe ${p.eq2}</div>
+                        <div class="truncate">${escapeHtml(n2)}</div>
+                      </button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <input type="text" data-xad-arb="${p.id}" value="${escapeHtml(p.arbitragem || '')}" placeholder="Arbitragem..." class="inp-xadrez-arb flex-1 glass-pill rounded-xl px-3 py-1.5 text-[11px] text-white outline-none focus:border-[#FFD600]" />
+                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="EMPATE" class="btn-xadrez-win px-2.5 py-1.5 rounded-xl text-[10px] font-bold ${p.vencedor === 'EMPATE' ? 'bg-cyan-500 text-black' : 'glass-pill text-cyan-300'}">Empate</button>
+                      ${p.vencedor ? `<button type="button" data-xad-jogo="${p.id}" data-xad-win="" class="btn-xadrez-win px-2 py-1.5 rounded-xl text-[10px] font-bold glass-pill text-red-300">Limpar</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
       function renderAbaTurma(turma) {
         if (session.escolhendoTurma) {
           return `
@@ -3949,6 +4162,7 @@
             <button id="btn-boletim-turma" class="glass-pill text-emerald-300 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1">${svgIcon('clipboardCheck', 'w-3.5 h-3.5')} <span>Boletim</span></button>
             <button id="btn-avaliacoes-turma" class="glass-pill text-amarelo px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1">${svgIcon('award', 'w-3.5 h-3.5')} <span>Avaliações</span></button>
             <button id="btn-cargos-turma" class="glass-pill text-white px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1">${svgIcon('briefcase', 'w-3.5 h-3.5 text-amarelo')} <span>Cargos</span></button>
+            <button id="btn-flashcards-turma" class="glass-pill text-purple-200 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1">${svgIcon('sparkles', 'w-3.5 h-3.5 text-amarelo')} <span>Flashcards</span></button>
           </div>
           ${mostrarAvisoBusca ? `
             <div class="glass-accent-purple rounded-2xl p-3 mb-3 flex items-center justify-between gap-3 text-xs">
@@ -4455,6 +4669,20 @@
                 <button id="btn-save-matemagica-url" class="glass-gold-btn text-xs font-bold px-3.5 py-2 rounded-xl">Salvar</button>
               </div>
               <button id="btn-testar-matemagica" class="w-full glass-accent-purple text-white text-xs font-bold py-2 rounded-xl">Abrir MateMAGICA</button>
+            </div>
+
+            <div class="glass-card rounded-3xl p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-sm">Link dos Flashcards</h3>
+                  <p class="text-[11px] text-gray-400">Arquivo no mesmo site (./arena_flashcards.html) ou URL de outro repositório</p>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <input id="inp-flashcards-url" type="text" value="${escapeHtml((db.config && db.config.flashcardsUrl) || './arena_flashcards.html')}" class="flex-1 glass-pill rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FFD600]" />
+                <button id="btn-save-flashcards-url" class="glass-gold-btn text-xs font-bold px-3.5 py-2 rounded-xl">Salvar</button>
+              </div>
+              <button id="btn-abrir-flashcards-cfg" class="w-full glass-accent-purple text-white text-xs font-bold py-2 rounded-xl">Abrir Arena de Flashcards</button>
             </div>
 
             <button id="btn-entrar-config-moeda" class="w-full glass-card hover:border-[#FFD600]/60 rounded-3xl p-4 flex items-center justify-between text-left transition">
@@ -4986,6 +5214,8 @@
             const turmaObj = db.turmas.find(t => t.id === session.turmaAtualId) || db.turmas[0];
             if (turmaObj) abrirModalAvaliacoesTurma(turmaObj);
           };
+          const btnFlashTurma = document.getElementById('btn-flashcards-turma');
+          if (btnFlashTurma) btnFlashTurma.onclick = abrirArenaFlashcards;
           const btnEntendiBusca = document.getElementById('btn-entendi-busca');
           if (btnEntendiBusca) {
             btnEntendiBusca.onclick = () => {
@@ -5200,6 +5430,66 @@
               render();
             };
           });
+        }
+        if (session.abaProfessor === 'xadrez' && isXadrezVisivel()) {
+          const xadrez = garantirEstadoXadrez();
+          const cat = session.xadrezCat === 'masculino' ? 'masculino' : 'feminino';
+          const chave = xadrez[cat];
+          document.querySelectorAll('.btn-xadrez-cat').forEach(b => {
+            b.onclick = () => {
+              session.xadrezCat = b.dataset.xadrezCat;
+              render();
+            };
+          });
+          document.querySelectorAll('.btn-xadrez-win').forEach(b => {
+            b.onclick = () => {
+              const jId = Number(b.dataset.xadJogo);
+              const win = b.dataset.xadWin;
+              const part = chave.partidas.find(p => p.id === jId);
+              if (part) {
+                part.vencedor = win;
+                salvarEstado();
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('.inp-xadrez-arb').forEach(inp => {
+            inp.onchange = () => {
+              const jId = Number(inp.dataset.xadArb);
+              const part = chave.partidas.find(p => p.id === jId);
+              if (part) {
+                part.arbitragem = inp.value.trim();
+                salvarEstado();
+              }
+            };
+          });
+          const btnSort = document.getElementById('btn-xadrez-sorteio');
+          if (btnSort) btnSort.onclick = () => {
+            const arr = ['A', 'B', 'C', 'D'];
+            for (let i = arr.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            chave.sorteioOrdem = arr;
+            salvarEstado();
+            toast(`Ordem de sorteio gerada: ${arr.join(' > ')}`, 'info');
+            render();
+          };
+          const btnCopiar = document.getElementById('btn-xadrez-copiar');
+          if (btnCopiar) btnCopiar.onclick = async () => {
+            const classif = calcularClassificacaoXadrez(chave);
+            const titulo = cat === 'feminino' ? 'XADREZ FEMININO' : 'XADREZ MASCULINO';
+            const txt = [
+              `CED VARGEM BONITA - ${titulo}`,
+              ...classif.map((r, i) => `${i + 1}º lugar: Equipe ${r.eq} - ${r.nome} (${r.pontos} pts, ${r.vitorias}V)`)
+            ].join('\n');
+            try {
+              await navigator.clipboard.writeText(txt);
+              toast('Classificação final copiada!', 'sucesso');
+            } catch (e) {
+              toast('Não foi possível copiar.', 'info');
+            }
+          };
         }
         if (session.abaProfessor === 'atestados') {
           const btnNovoAtt = document.getElementById('btn-novo-atestado');
@@ -5475,6 +5765,17 @@
                 db.config.matemagicaUrl = u;
                 salvarEstado();
                 toast('Link da MateMAGICA salvo!', 'sucesso');
+              };
+            }
+            const btnSaveFlashUrl = document.getElementById('btn-save-flashcards-url');
+            const btnAbrirFlashCfg = document.getElementById('btn-abrir-flashcards-cfg');
+            if (btnAbrirFlashCfg) btnAbrirFlashCfg.onclick = abrirArenaFlashcards;
+            if (btnSaveFlashUrl) {
+              btnSaveFlashUrl.onclick = () => {
+                const u = document.getElementById('inp-flashcards-url').value.trim() || './arena_flashcards.html';
+                db.config.flashcardsUrl = u;
+                salvarEstado();
+                toast('Link dos Flashcards salvo!', 'sucesso');
               };
             }
             const btnCfgPin4 = document.getElementById('btn-cfg-pin4');
@@ -5758,12 +6059,20 @@
 
               if (tela === 'menu') {
                 return `
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button id="btn-abrir-trilha-b2" class="glass-card hover:border-[#FFD600]/60 rounded-3xl p-4 flex items-center justify-between sm:flex-col sm:items-start gap-3 text-left transition">
                       <span class="w-11 h-11 rounded-2xl glass-accent-purple flex items-center justify-center text-amarelo shrink-0">${svgIcon('compass', 'w-5 h-5')}</span>
                       <div class="flex-1">
                         <div class="font-extrabold text-sm">MateMAGICA</div>
                         <div class="text-[11px] text-gray-400">Trilha interativa (${trilhaDone}/80)</div>
+                      </div>
+                    </button>
+
+                    <button id="btn-aluno-ir-flashcards" class="glass-card hover:border-[#FFD600]/60 rounded-3xl p-4 flex items-center justify-between sm:flex-col sm:items-start gap-3 text-left transition">
+                      <span class="w-11 h-11 rounded-2xl bg-purple-500/20 border border-purple-300/30 flex items-center justify-center text-purple-200 shrink-0">${svgIcon('sparkles', 'w-5 h-5')}</span>
+                      <div class="flex-1">
+                        <div class="font-extrabold text-sm">Flashcards</div>
+                        <div class="text-[11px] text-gray-400">Arena interativa e revisão</div>
                       </div>
                     </button>
 
@@ -5990,6 +6299,8 @@
         if (btnTrilhaAluno) {
           btnTrilhaAluno.onclick = () => abrirTrilhaBloco2(session.alunoAtivoId);
         }
+        const btnFlashAluno = document.getElementById('btn-aluno-ir-flashcards');
+        if (btnFlashAluno) btnFlashAluno.onclick = abrirArenaFlashcards;
         const btnIrNota = document.getElementById('btn-aluno-ir-nota');
         if (btnIrNota) btnIrNota.onclick = () => { session.alunoTela = 'nota'; render(); };
         const btnIrMercado = document.getElementById('btn-aluno-ir-mercado');
