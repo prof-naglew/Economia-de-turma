@@ -3977,18 +3977,16 @@
           if (p.vencedor === 'EMPATE') {
             stats[p.eq1].empates++;
             stats[p.eq2].empates++;
-            stats[p.eq1].pontos += 2;
-            stats[p.eq2].pontos += 2;
+            stats[p.eq1].pontos += 1;
+            stats[p.eq2].pontos += 1;
           } else if (p.vencedor === p.eq1) {
             stats[p.eq1].vitorias++;
-            stats[p.eq1].pontos += 3;
+            stats[p.eq1].pontos += 2;
             stats[p.eq2].derrotas++;
-            stats[p.eq2].pontos += 1;
           } else if (p.vencedor === p.eq2) {
             stats[p.eq2].vitorias++;
-            stats[p.eq2].pontos += 3;
+            stats[p.eq2].pontos += 2;
             stats[p.eq1].derrotas++;
-            stats[p.eq1].pontos += 1;
           }
         });
 
@@ -4029,9 +4027,8 @@
                   <h2 class="font-extrabold text-base text-white">Xadrez · CED Vargem Bonita 2026</h2>
                   <span class="bg-amber-500/20 border border-amber-400/40 text-amarelo text-[10px] font-extrabold px-2 py-0.5 rounded-full">Temporário</span>
                 </div>
-                <p class="text-[11px] text-gray-400 mt-0.5">Vitória: 3 pts · Derrota: 1 pt · ${concluidos}/6 partidas lançadas</p>
+                <p class="text-[11px] text-gray-400 mt-0.5">Vitória: 2 pts · Empate: 1 pt · ${concluidos}/6 partidas lançadas</p>
               </div>
-              <button id="btn-xadrez-sorteio" type="button" title="Sortear desempate" class="glass-pill text-[11px] font-bold px-3 py-1.5 rounded-xl text-amarelo shrink-0">Sorteio</button>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -4053,6 +4050,7 @@
                       <th class="py-1.5 pr-2">Atleta</th>
                       <th class="py-1.5 px-1.5 text-center">J</th>
                       <th class="py-1.5 px-1.5 text-center">V</th>
+                      <th class="py-1.5 px-1.5 text-center">E</th>
                       <th class="py-1.5 px-1.5 text-center">D</th>
                       <th class="py-1.5 pl-1.5 text-right text-amarelo">Pts</th>
                     </tr>
@@ -4065,6 +4063,7 @@
                         <td class="py-2 pr-2 font-bold text-white">${escapeHtml(row.nome)}</td>
                         <td class="py-2 px-1.5 text-center text-gray-300">${row.jogos}</td>
                         <td class="py-2 px-1.5 text-center text-emerald-300 font-bold">${row.vitorias}</td>
+                        <td class="py-2 px-1.5 text-center text-cyan-300">${row.empates}</td>
                         <td class="py-2 px-1.5 text-center text-red-300">${row.derrotas}</td>
                         <td class="py-2 pl-1.5 text-right font-extrabold text-amarelo">${row.pontos}</td>
                       </tr>
@@ -5463,18 +5462,6 @@
               }
             };
           });
-          const btnSort = document.getElementById('btn-xadrez-sorteio');
-          if (btnSort) btnSort.onclick = () => {
-            const arr = ['A', 'B', 'C', 'D'];
-            for (let i = arr.length - 1; i > 0; i--) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [arr[i], arr[j]] = [arr[j], arr[i]];
-            }
-            chave.sorteioOrdem = arr;
-            salvarEstado();
-            toast(`Ordem de sorteio gerada: ${arr.join(' > ')}`, 'info');
-            render();
-          };
           const btnCopiar = document.getElementById('btn-xadrez-copiar');
           if (btnCopiar) btnCopiar.onclick = async () => {
             const classif = calcularClassificacaoXadrez(chave);
