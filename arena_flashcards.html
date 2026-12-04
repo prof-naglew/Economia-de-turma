@@ -151,83 +151,58 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
 
+    #viewTabela .tally-table {
+      table-layout: auto;
+      width: max-content;
+      min-width: 100%;
+    }
     #viewTabela .tally-col-student {
-      min-width: 175px;
-      max-width: 220px;
-      overflow: hidden;
+      width: auto;
+      min-width: max-content;
+      max-width: none;
+      white-space: nowrap;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    #viewTabela .tally-student-name {
+      font-size: 13px;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    #viewTabela .tally-student-count {
+      font-size: 12px;
+      padding-left: 6px;
     }
     #viewTabela .tally-col-topic {
-      min-width: 36px;
-      width: 36px;
+      min-width: 46px;
+      width: 46px;
+      padding-left: 2px;
+      padding-right: 2px;
       overflow: hidden;
     }
     #viewTabela .tally-col-topic .cell-btn {
-      min-width: 34px;
-      min-height: 34px;
-      padding: 1px;
+      min-width: 40px;
+      min-height: 40px;
+      padding: 2px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
+    #viewTabela .tally-col-topic .cell-btn svg {
+      width: 32px;
+      height: 32px;
+      display: block;
+      flex-shrink: 0;
+    }
+    #viewTabela .tally-topic-num {
+      font-size: 11px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      display: block;
+      text-align: center;
+    }
     #viewTabela thead th.sticky-col {
       z-index: 30;
-    }
-
-    @media (min-width: 768px), (orientation: landscape) {
-      #viewTabela .tally-table {
-        table-layout: fixed;
-        width: 100%;
-      }
-      #viewTabela .tally-col-student {
-        width: clamp(130px, 14%, 215px);
-        min-width: 0;
-        max-width: none;
-        padding-left: 8px;
-        padding-right: 6px;
-        overflow: hidden;
-      }
-      #viewTabela .tally-student-name {
-        font-size: clamp(10px, 0.92vw, 13.5px);
-        line-height: 1.25;
-      }
-      #viewTabela .tally-student-count {
-        font-size: clamp(10px, 0.88vw, 13px);
-        padding-left: 4px;
-      }
-      #viewTabela .tally-col-topic {
-        width: auto;
-        min-width: 0;
-        padding-left: 0;
-        padding-right: 0;
-        overflow: hidden;
-      }
-      #viewTabela .tally-col-topic .cell-btn {
-        width: 100%;
-        min-width: 0;
-        min-height: 22px;
-        padding: 1px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-      }
-      #viewTabela .tally-col-topic .cell-btn svg {
-        width: min(calc(100% - 2px), 30px);
-        max-width: 100%;
-        height: auto;
-        aspect-ratio: 1 / 1;
-        display: block;
-        flex-shrink: 0;
-      }
-      #viewTabela .tally-topic-num {
-        font-size: clamp(7px, 0.68vw, 11px);
-        line-height: 1;
-        letter-spacing: -0.05em;
-        font-variant-numeric: tabular-nums;
-        display: block;
-        text-align: center;
-        overflow: hidden;
-      }
     }
   </style>
 </head>
@@ -392,6 +367,24 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- MODAL: Renomear Estudante -->
+  <div id="renameStudentModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass-strong rounded-3xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Editar nome do estudante</h3>
+        <button id="closeRenameModal" type="button" class="p-1 rounded-lg hover:bg-white/10">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="renameStudentClsLabel" class="text-xs" style="color: var(--muted);"></div>
+      <input id="renameStudentInput" type="text" class="w-full rounded-xl px-3 py-2 text-sm bg-black/30 border border-white/15 text-white outline-none focus:border-amber-400" placeholder="Nome completo..." />
+      <div class="flex gap-2">
+        <button id="cancelRenameStudent" type="button" class="flex-1 py-2 rounded-xl glass text-xs font-bold">Cancelar</button>
+        <button id="saveRenameStudent" type="button" class="flex-1 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Salvar</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: Selos Conquistados pelo Estudante -->
@@ -1149,44 +1142,97 @@
 
     function importRoteirosFromEconomiaDados(dados) {
       if (!dados || !Array.isArray(dados.usuarios) || !Array.isArray(dados.turmas)) return 0;
-      const turmaCodeById = {};
+      const turmaInfoById = {};
+      const turmasPresentes = new Set();
       dados.turmas.forEach(t => {
-        if (t && t.id != null) turmaCodeById[String(t.id)] = normClassCode(t.nome);
+        if (!t || t.id == null) return;
+        const code = normClassCode(t.nome);
+        if (!code) return;
+        const ano = String(t.ano || '').match(/[6789]/) ? Number(String(t.ano).match(/[6789]/)[0]) : parseInt(code[0], 10);
+        const bloco = (ano >= 8) ? 2 : 1;
+        turmaInfoById[String(t.id)] = { code, bloco };
+        turmasPresentes.add(code);
+        if (!state.classes[code]) {
+          state.classes[code] = { bloco, students: [] };
+        } else {
+          state.classes[code].bloco = bloco;
+        }
       });
+
+      // Remove turmas que não existem mais no app de Economia
+      if (turmasPresentes.size > 0) {
+        Object.keys(state.classes).forEach(clsCode => {
+          if (!turmasPresentes.has(clsCode)) {
+            delete state.classes[clsCode];
+            if (state.scores && state.scores[clsCode]) delete state.scores[clsCode];
+          }
+        });
+      }
+
+      const novosPorTurma = {};
+      turmasPresentes.forEach(code => { novosPorTurma[code] = []; });
 
       let importedSeals = 0;
       dados.usuarios.forEach(u => {
         if (!u || (u.papel !== 'aluno' && u.papel !== 'monitor')) return;
-        const cls = turmaCodeById[String(u.turmaId)];
-        if (!cls) return;
-        if (!state.classes[cls]) {
-          const ano = parseInt(cls[0], 10);
-          state.classes[cls] = { bloco: ano >= 8 ? 2 : 1, students: [] };
+        const tInfo = turmaInfoById[String(u.turmaId)];
+        if (!tInfo) return;
+        const cls = tInfo.code;
+        const exactName = String(u.apelido || '').trim();
+        if (!exactName) return;
+
+        if (!novosPorTurma[cls].includes(exactName)) {
+          novosPorTurma[cls].push(exactName);
         }
-        const students = state.classes[cls].students;
-        let matched = findMatchingStudentName(u.apelido, students);
-        if (!matched && u.apelido) {
-          matched = String(u.apelido).trim();
-          students.push(matched);
-          students.sort((a, b) => a.localeCompare(b, 'pt-BR'));
-        }
-        if (!matched) return;
-        const broches = Array.isArray(u.broches) ? u.broches : [];
-        if (!broches.length) return;
+
         if (!state.scores[cls]) state.scores[cls] = {};
-        if (!state.scores[cls][matched]) state.scores[cls][matched] = {};
-        broches.forEach(bid => {
+        // Migra pontuação se o nome foi editado no app de Economia
+        if (!state.scores[cls][exactName]) {
+          const oldKey = findMatchingStudentName(exactName, Object.keys(state.scores[cls]));
+          if (oldKey && oldKey !== exactName) {
+            state.scores[cls][exactName] = state.scores[cls][oldKey];
+            delete state.scores[cls][oldKey];
+          } else {
+            state.scores[cls][exactName] = {};
+          }
+        }
+
+        const brochesSet = new Set();
+        (Array.isArray(u.broches) ? u.broches : []).forEach(bid => {
           const m = String(bid || '').match(/^b([12])_(\d+)$/i);
           if (!m) return;
           const num = parseInt(m[2], 10);
           if (num < 1 || num > 40) return;
-          const key = `B${m[1]}_${num}`;
-          if ((state.scores[cls][matched][key] || 0) < 10) {
-            state.scores[cls][matched][key] = 10;
+          brochesSet.add(`B${m[1]}_${num}`);
+        });
+
+        // Sincroniza conteúdos dominados nos dois sentidos (adiciona concluídos e remove desmarcados no app)
+        const sScores = state.scores[cls][exactName];
+        brochesSet.forEach(key => {
+          if ((sScores[key] || 0) < 10) {
+            sScores[key] = 10;
             importedSeals++;
           }
         });
+        Object.keys(sScores).forEach(key => {
+          if (/^B[12]_\d+$/.test(key) && sScores[key] >= 10 && !brochesSet.has(key)) {
+            sScores[key] = 0;
+          }
+        });
       });
+
+      // Substitui a lista de estudantes pelo elenco exato do app de Economia e remove quem não existe lá
+      Object.keys(novosPorTurma).forEach(cls => {
+        const listaOrdenada = novosPorTurma[cls].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+        state.classes[cls].students = listaOrdenada;
+        const validSet = new Set(listaOrdenada);
+        if (state.scores[cls]) {
+          Object.keys(state.scores[cls]).forEach(stName => {
+            if (!validSet.has(stName)) delete state.scores[cls][stName];
+          });
+        }
+      });
+
       return importedSeals;
     }
 
@@ -1683,9 +1729,9 @@
         const boxPad = minMode ? 'px-2.5 py-2 sm:py-2.5' : 'px-1.5 py-1';
         const nameCls = minMode ? 'text-xs sm:text-sm lg:text-base font-semibold' : 'text-[11px] sm:text-xs lg:text-sm font-medium';
         return `
-          <div data-student="${safeName}" data-cls="${st.cls}" role="button" tabindex="0" class="award-student-box flex items-center justify-between gap-1 ${boxPad} rounded-lg border border-white/10 bg-white/[0.02] transition ${earned ? 'opacity-85 cursor-default' : 'cursor-pointer hover:bg-white/10 hover:border-amber-400/35'}">
+          <div data-student="${safeName}" data-cls="${st.cls}" role="button" tabindex="0" title="${safeName}" class="award-student-box flex items-center justify-between gap-1 ${boxPad} rounded-lg border border-white/10 bg-white/[0.02] transition ${earned ? 'opacity-85 cursor-default' : 'cursor-pointer hover:bg-white/10 hover:border-amber-400/35'}">
             <span class="min-w-0 text-left ${nameCls} truncate leading-tight">
-              ${st.name}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}
+              ${formatShortStudentName(st.name)}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}
             </span>
             <div class="flex items-center gap-0.5 shrink-0">
               ${renderTallyOrSealHTML(pts, ui.activeTopicKey, '', minMode ? 24 : 20)}
@@ -1696,9 +1742,9 @@
       }).join('');
     }
 
-    function formatTableStudentName(fullName) {
+    function formatShortStudentName(fullName) {
       const parts = String(fullName || '').trim().split(/\s+/);
-      if (parts.length <= 1) return parts[0] || '';
+      if (parts.length <= 1) return formatTableStudentName(parts[0] || '');
       const skip = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
       let first = parts[0];
       let startIdx = 1;
@@ -1706,10 +1752,52 @@
         first = `${parts[0]} ${parts[1]}`;
         startIdx = 2;
       }
-      if (startIdx >= parts.length) return first;
+      if (startIdx >= parts.length) return formatTableStudentName(first);
       let second = parts.slice(startIdx).find(p => !skip.has(p.toLowerCase()));
       if (!second) second = parts[startIdx];
-      return `${first} ${second.charAt(0).toUpperCase()}.`;
+      return formatTableStudentName(`${first} ${second.charAt(0).toUpperCase()}.`);
+    }
+
+    let _renameTarget = null;
+    function openRenameStudentModal(cls, currentName) {
+      _renameTarget = { cls, currentName };
+      document.getElementById('renameStudentClsLabel').textContent = `Turma ${cls}`;
+      const inp = document.getElementById('renameStudentInput');
+      inp.value = currentName;
+      document.getElementById('renameStudentModal').classList.remove('hidden');
+      setTimeout(() => { inp.focus(); inp.select(); }, 40);
+    }
+
+    function renameStudentInClass(cls, oldName, newName) {
+      const clean = String(newName || '').trim();
+      if (!clean || clean === oldName) return false;
+      const clsObj = state.classes && state.classes[cls];
+      if (!clsObj || !Array.isArray(clsObj.students)) return false;
+      if (clsObj.students.some(s => s.toLowerCase() === clean.toLowerCase() && s !== oldName)) {
+        showToast('Já existe um estudante com esse nome nesta turma.');
+        return false;
+      }
+      clsObj.students = clsObj.students.map(s => (s === oldName ? clean : s));
+      if (state.scores && state.scores[cls] && state.scores[cls][oldName]) {
+        state.scores[cls][clean] = state.scores[cls][oldName];
+        delete state.scores[cls][oldName];
+      }
+      saveState(true);
+      const mgrModal = document.getElementById('classManagerModal');
+      if (mgrModal && !mgrModal.classList.contains('hidden')) {
+        renderClassManager(cls);
+      }
+      renderAll();
+      showToast('Nome atualizado!');
+      return true;
+    }
+
+    function formatTableStudentName(fullName) {
+      return String(fullName || '').trim()
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function renderTallyTable() {
@@ -1740,7 +1828,7 @@
           <tr class="border-b border-white/5" style="background: ${rIdx % 2 ? 'var(--stripe)' : 'transparent'};">
             <td class="sticky-col tally-col-student px-2.5 py-1 font-medium border-r border-white/10">
               <button data-seals-student="${safeName}" data-seals-cls="${st.cls}" type="button" title="${safeName}" class="view-student-seals-btn flex items-center justify-between gap-1 w-full min-w-0 overflow-hidden text-left hover:text-amber-300 transition">
-                <span class="tally-student-name min-w-0 truncate">${formatTableStudentName(st.name)}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}</span>
+                <span class="tally-student-name whitespace-nowrap">${formatTableStudentName(st.name)}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}</span>
                 <span class="tally-student-count font-bold text-amber-300 shrink-0">${totalSeals}</span>
               </button>
             </td>
@@ -2079,6 +2167,12 @@
       document.getElementById('quickStudentSearch').addEventListener('input', renderQuickStudentGrid);
 
       document.getElementById('quickStudentGrid').addEventListener('click', (e) => {
+        const renBtn = e.target.closest('.rename-student-btn');
+        if (renBtn) {
+          e.stopPropagation();
+          openRenameStudentModal(renBtn.dataset.renameCls, renBtn.dataset.renameStudent);
+          return;
+        }
         const subBtn = e.target.closest('.sub-student-btn');
         if (subBtn) {
           e.stopPropagation();
@@ -2127,6 +2221,19 @@
         openCellModal(btn.dataset.cellCls, btn.dataset.cellStudent, btn.dataset.cellTopic);
       });
       document.getElementById('closeSealsModal').addEventListener('click', () => document.getElementById('studentSealsModal').classList.add('hidden'));
+      document.getElementById('closeRenameModal').addEventListener('click', () => document.getElementById('renameStudentModal').classList.add('hidden'));
+      document.getElementById('cancelRenameStudent').addEventListener('click', () => document.getElementById('renameStudentModal').classList.add('hidden'));
+      document.getElementById('saveRenameStudent').addEventListener('click', () => {
+        if (!_renameTarget) return;
+        const ok = renameStudentInClass(_renameTarget.cls, _renameTarget.currentName, document.getElementById('renameStudentInput').value);
+        if (ok) document.getElementById('renameStudentModal').classList.add('hidden');
+      });
+      document.getElementById('renameStudentInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('saveRenameStudent').click();
+        }
+      });
 
       document.getElementById('closeCellModal').addEventListener('click', () => document.getElementById('cellModal').classList.add('hidden'));
       document.querySelectorAll('.cell-adj-btn').forEach(btn => {
@@ -2233,6 +2340,12 @@
         renderAll();
       });
       document.getElementById('mgrStudentList').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('.edit-stu-btn');
+        if (editBtn) {
+          const cls = document.getElementById('mgrClassSelect').value;
+          openRenameStudentModal(cls, editBtn.dataset.editStu);
+          return;
+        }
         const btn = e.target.closest('.remove-stu-btn');
         if (!btn) return;
         const cls = document.getElementById('mgrClassSelect').value;
