@@ -724,6 +724,7 @@
       s = s.replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>');
       s = s.replace(/__([^_]+)__/g, '<u class="underline decoration-amber-400/70">$1</u>');
       s = s.replace(/==([^=]+)==/g, '<mark class="bg-amber-400/25 text-amber-200 px-1.5 py-0.5 rounded-md">$1</mark>');
+      s = s.replace(/\\n|\r?\n/g, '<br/>');
       s = s.replace(/\[fig:pizza:(\d+):(\d+)\]/g, (_, pStr, tStr) => renderPctPizzaSVG(Number(pStr), Number(tStr)));
       s = s.replace(/\[fig:barra:(\d+)\]/g, (_, pStr) => renderPctBarSVG(Number(pStr)));
       s = s.replace(/\[fig:grade:(\d+)\]/g, (_, pStr) => renderPctGridSVG(Number(pStr)));
@@ -739,7 +740,10 @@
       s = s.replace(/\[fig:balanca:([^:\]]+):([^\]]+)\]/g, (_, l, r) => renderBalancaSVG(l, r));
       s = s.replace(/\[fig:barras:([^\]]+)\]/g, (_, spec) => renderBarrasSVG(spec));
       s = s.replace(/\[fig:egipcio:(\d+)\]/g, (_, nStr) => renderEgipcioSVG(Number(nStr)));
-      s = s.replace(/\\n|\r?\n/g, '<br/>');
+      s = s.replace(/\[fig:grade_mult:(\d+):(\d+)\]/g, (_, r, c) => renderGradeMultSVG(Number(r), Number(c)));
+      s = s.replace(/\[fig:trilha:(\d+):(\d+)\]/g, (_, t, f) => renderTrilhaSVG(Number(t), Number(f)));
+      s = s.replace(/\[fig:caixas:([^:\]]+):([^\]]+)\]/g, (_, a, b) => renderCaixasSVG(a, b));
+      s = s.replace(/\[fig:fluxo:([^\]]+)\]/g, (_, v) => renderFluxoSVG(v));
       return s;
     }
 
@@ -851,6 +855,54 @@
       }
 
       return `<div class="flex justify-center mb-3"><svg width="100%" viewBox="0 0 ${largura} 68" style="max-width:380px;" class="shrink-0"><line x1="15" y1="30" x2="${largura - 15}" y2="30" stroke="currentColor" stroke-width="2"/><polygon points="10,30 18,25 18,35" fill="currentColor"/><polygon points="${largura - 10},30 ${largura - 18},25 ${largura - 18},35" fill="currentColor"/>${marcasSVG}</svg></div>`;
+    }
+
+    
+    function renderGradeMultSVG(rows, cols) {
+      const r = Math.max(1, Math.min(12, rows || 1));
+      const c = Math.max(1, Math.min(12, cols || 1));
+      const cell = 14, pad = 6;
+      const w = c * cell + pad * 2;
+      const h = r * cell + pad * 2;
+      let dots = '';
+      for (let i = 0; i < r; i++) {
+        for (let j = 0; j < c; j++) {
+          const cx = pad + j * cell + cell / 2;
+          const cy = pad + i * cell + cell / 2;
+          dots += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="#fbbf24" stroke="currentColor" stroke-opacity="0.35" stroke-width="0.8"/>`;
+        }
+      }
+      return `<div class="flex justify-center mb-3"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="shrink-0">${dots}</svg></div>`;
+    }
+
+    function renderTrilhaSVG(total, feito) {
+      const t = Math.max(1, total || 100);
+      const f = Math.max(0, Math.min(t, feito || 0));
+      const pct = Math.round((f / t) * 100);
+      return `<div class="flex flex-col items-center mb-3 gap-1"><svg width="220" height="26" viewBox="0 0 220 26" class="shrink-0">
+        <rect x="4" y="5" width="212" height="16" rx="8" fill="rgba(255,255,255,0.12)" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+        <rect x="4" y="5" width="${Math.max(8, Math.round(212 * f / t))}" height="16" rx="8" fill="#fbbf24"/>
+      </svg><span class="text-[11px] font-bold opacity-80">${f} / ${t} (${pct}%)</span></div>`;
+    }
+
+    function renderCaixasSVG(a, b) {
+      return `<div class="flex justify-center mb-3"><svg width="210" height="58" viewBox="0 0 210 58" class="shrink-0">
+        <rect x="14" y="10" width="76" height="36" rx="8" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="1.8"/>
+        <rect x="120" y="10" width="76" height="36" rx="8" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="52" y="33" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">${a}</text>
+        <text x="158" y="33" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">${b}</text>
+      </svg></div>`;
+    }
+
+    function renderFluxoSVG(val) {
+      return `<div class="flex justify-center mb-3"><svg width="190" height="44" viewBox="0 0 190 44" class="shrink-0">
+        <rect x="10" y="7" width="66" height="30" rx="8" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="1.6"/>
+        <line x1="80" y1="22" x2="112" y2="22" stroke="#fbbf24" stroke-width="2.2"/>
+        <polygon points="112,17 122,22 112,27" fill="#fbbf24"/>
+        <rect x="124" y="7" width="56" height="30" rx="8" fill="rgba(255,255,255,0.08)" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+        <text x="43" y="26" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">${val}</text>
+        <text x="152" y="26" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">?</text>
+      </svg></div>`;
     }
 
     function renderContagemSVG(count) {
