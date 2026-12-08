@@ -1328,6 +1328,11 @@
             state.deletedCards = remote.deletedCards || state.deletedCards;
             if (remote.classes) state.classes = remote.classes;
           }
+          if (dados.recuperacao2026 && ((dados.recuperacao2026.updatedAt || 0) >= (state.recUpdatedAt || 0))) {
+            state.recScores = dados.recuperacao2026.scores || {};
+            state.recMetas = dados.recuperacao2026.metas || {};
+            state.recUpdatedAt = dados.recuperacao2026.updatedAt || Date.now();
+          }
           syncedSeals = importRoteirosFromEconomiaDados(dados);
           safeSet(STORAGE_KEY, JSON.stringify(state));
           rebuildRoundQueue();
@@ -1366,6 +1371,13 @@
           updatedAt: state.updatedAt
         };
         syncFlashcardSealsIntoEconomiaDados(dados);
+        if (state.recScores || state.recMetas) {
+          dados.recuperacao2026 = {
+            scores: state.recScores || {},
+            metas: state.recMetas || {},
+            updatedAt: state.recUpdatedAt || Date.now()
+          };
+        }
         const { error } = await supaClient.from('escola_estado').upsert({
           escola_id: escolaId,
           dados,
@@ -1380,15 +1392,84 @@
       }
     }
 
+    
+    const REC_2026_KEYS = ['B1_3', 'B1_4', 'B1_5', 'B1_7', 'B1_10', 'B1_12', 'B1_13', 'B1_15', 'B1_16', 'B1_19'];
+    const REC_2026_ALUNOS = [
+      { turma: '6A', nome: 'Davi Lucas', faltam: 0.60, trilha: '○' },
+      { turma: '6A', nome: 'Luiza Guimarães', faltam: 1.60, trilha: '○' },
+      { turma: '6A', nome: 'Ana Laura', faltam: 4.70, trilha: '○' },
+      { turma: '6A', nome: 'João Luccas Santos', faltam: 5.30, trilha: '△3' },
+      { turma: '6A', nome: 'Maria Carolina', faltam: 8.30, trilha: '△12' },
+      { turma: '6A', nome: 'Francisco Kassio', faltam: 10.90, trilha: '○' },
+      { turma: '6A', nome: 'Emille Carolayne', faltam: 11.50, trilha: '○' },
+      { turma: '6A', nome: 'Gabriella Candido', faltam: 12.00, trilha: '△2' },
+      { turma: '6A', nome: 'Isaac Gabriel', faltam: 12.00, trilha: '△12' },
+      { turma: '6A', nome: 'Sofia Santos', faltam: 14.00, trilha: '△12' },
+      { turma: '6A', nome: 'Thaeme Vitoria', faltam: 14.50, trilha: '△12' },
+      { turma: '6B', nome: 'Stefany Cruz', faltam: 3.50, trilha: '△2' },
+      { turma: '6B', nome: 'M Laura Nunes', faltam: 5.30, trilha: '○' },
+      { turma: '6B', nome: 'Thallyson Silva', faltam: 5.30, trilha: '○' },
+      { turma: '6B', nome: 'Maxwel Paixão', faltam: 6.00, trilha: '△12' },
+      { turma: '6B', nome: 'M Manuella silva', faltam: 7.00, trilha: '△1' },
+      { turma: '6B', nome: 'Mickaelly Karolayne', faltam: 8.40, trilha: '△3' },
+      { turma: '6B', nome: 'Elisa Vitória', faltam: 10.30, trilha: '△12' },
+      { turma: '6B', nome: 'Thaysa do Amor D', faltam: 13.80, trilha: '△12' },
+      { turma: '6B', nome: 'Luis Felipe', faltam: 14.50, trilha: '△1' },
+      { turma: '6B', nome: 'Rafael Cardoso', faltam: 16.00, trilha: '△3' },
+      { turma: '7A', nome: 'Arthur Gomes', faltam: 0.20, trilha: '△2' },
+      { turma: '7A', nome: 'Gustavo V', faltam: 3.90, trilha: '△123' },
+      { turma: '7A', nome: 'Elen Cristhine', faltam: 8.70, trilha: '△12' },
+      { turma: '7A', nome: 'Alexia', faltam: 10.40, trilha: '○' },
+      { turma: '7A', nome: 'Matheus Cardoso', faltam: 12.40, trilha: '△1' },
+      { turma: '7A', nome: 'Anabelly Fernandes', faltam: 16.30, trilha: '○' },
+      { turma: '7A', nome: 'Gabriel S', faltam: 17.50, trilha: '△12' },
+      { turma: '7B', nome: 'Miguel', faltam: 1.20, trilha: '○' },
+      { turma: '7B', nome: 'Cauan Fernandes', faltam: 7.50, trilha: '○' },
+      { turma: '7B', nome: 'Davi Lucas', faltam: 8.60, trilha: '△1' },
+      { turma: '7B', nome: 'Luiz Miguel', faltam: 9.80, trilha: '△2' },
+      { turma: '7B', nome: 'João Pedro', faltam: 10.90, trilha: '△1' },
+      { turma: '7B', nome: 'Vitor Gabriel da Conceição', faltam: 12.60, trilha: '△2' },
+      { turma: '8A', nome: 'Júlia Cavalcante', faltam: 3.40, trilha: '○' },
+      { turma: '8A', nome: 'Lívia Míriam', faltam: 3.60, trilha: '△2' },
+      { turma: '8A', nome: 'Mariana Santos', faltam: 3.60, trilha: '△12' },
+      { turma: '8A', nome: 'Samyra Santos', faltam: 7.50, trilha: '△123' },
+      { turma: '8A', nome: 'Arthur Veríssimo', faltam: 10.00, trilha: '△12' },
+      { turma: '8A', nome: 'Nycolas Gustavo', faltam: 11.90, trilha: '△12' },
+      { turma: '8A', nome: 'Heloísa de Jesus dos Santos', faltam: 16.00, trilha: '△2' }
+    ];
+
+    function ensureRecState() {
+      if (!state.recScores || typeof state.recScores !== 'object') state.recScores = {};
+      if (!state.recMetas || typeof state.recMetas !== 'object') state.recMetas = {};
+    }
+
+    function getRecProgress(cls, student) {
+      ensureRecState();
+      const key = `${cls}|${student}`;
+      const base = REC_2026_ALUNOS.find(a => a.turma === cls && a.nome === student);
+      const meta = state.recMetas[key] !== undefined ? Number(state.recMetas[key]) : (base ? base.faltam : 12.0);
+      const map = state.recScores[key] || {};
+      let concluidos = 0;
+      REC_2026_KEYS.forEach(k => { if (Number(map[k] || 0) >= 10) concluidos++; });
+      const pontos = Math.round(concluidos * 1.2 * 100) / 100;
+      const restante = Math.max(0, Math.round((meta - pontos) * 100) / 100);
+      const aprovado = restante <= 0.001;
+      const provaFinal = !aprovado && meta > 12.0;
+      return { key, meta, concluidos, pontos, restante, aprovado, provaFinal };
+    }
+
     function getActiveBloco() {
       if (ui.scope.type === 'bloco') return ui.scope.value;
-      if (ui.scope.type === 'all') return ui.blocoFilter || 1;
+      if (ui.scope.type === 'all' || ui.scope.type === 'rec') return ui.blocoFilter || 1;
       return state.classes[ui.scope.value]?.bloco || 1;
     }
 
     function getScopedStudents() {
       const list = [];
-      if (ui.scope.type === 'class') {
+      if (ui.scope.type === 'rec') {
+        return REC_2026_ALUNOS.map(al => ({ name: al.nome, cls: al.turma, faltam: al.faltam, trilha: al.trilha }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.cls.localeCompare(b.cls));
+      } else if (ui.scope.type === 'class') {
         const cls = ui.scope.value;
         (state.classes[cls]?.students || []).forEach(name => list.push({ name, cls }));
       } else if (ui.scope.type === 'all') {
@@ -1407,25 +1488,55 @@
     }
 
     function getScore(cls, student, topicKey) {
+      if (ui.scope.type === 'rec') {
+        ensureRecState();
+        const k = `${cls}|${student}`;
+        return (state.recScores[k] && state.recScores[k][topicKey]) || 0;
+      }
       return (state.scores[cls] && state.scores[cls][student] && state.scores[cls][student][topicKey]) || 0;
     }
 
     function setScoreDirect(cls, student, topicKey, newVal, recordUndo = true, learnedCardId = null) {
-      if (!state.scores[cls]) state.scores[cls] = {};
-      if (!state.scores[cls][student]) state.scores[cls][student] = {};
-      const prev = state.scores[cls][student][topicKey] || 0;
+      const isRec = ui.scope.type === 'rec';
+      let prev = 0;
       const next = Math.max(0, Math.min(10, newVal));
-      if (prev === next) return false;
-      if (recordUndo) {
-        ui.undoStack.push({ cls, student, topicKey, prevPts: prev, newPts: next, learnedCardId });
-        if (ui.undoStack.length > 40) ui.undoStack.shift();
+      if (isRec) {
+        ensureRecState();
+        const rk = `${cls}|${student}`;
+        if (!state.recScores[rk]) state.recScores[rk] = {};
+        prev = state.recScores[rk][topicKey] || 0;
+        if (prev === next) return false;
+        if (recordUndo) {
+          ui.undoStack.push({ cls, student, topicKey, prevPts: prev, newPts: next, learnedCardId, isRec: true });
+          if (ui.undoStack.length > 40) ui.undoStack.shift();
+        }
+        state.recScores[rk][topicKey] = next;
+        state.recUpdatedAt = Date.now();
+      } else {
+        if (!state.scores[cls]) state.scores[cls] = {};
+        if (!state.scores[cls][student]) state.scores[cls][student] = {};
+        prev = state.scores[cls][student][topicKey] || 0;
+        if (prev === next) return false;
+        if (recordUndo) {
+          ui.undoStack.push({ cls, student, topicKey, prevPts: prev, newPts: next, learnedCardId, isRec: false });
+          if (ui.undoStack.length > 40) ui.undoStack.shift();
+        }
+        state.scores[cls][student][topicKey] = next;
       }
-      state.scores[cls][student][topicKey] = next;
       saveState(true);
       updateUndoButtons();
 
       if (prev < 10 && next >= 10) {
-        showToast(`Selo conquistado: ${student} (${cls})!`, true);
+        if (isRec) {
+          const prog = getRecProgress(cls, student);
+          if (prog.aprovado) {
+            showToast(`APROVADO NA RECUPERAÇÃO: ${student} (${cls})!`, true);
+          } else {
+            showToast(`+1,2 pt na Recuperação: ${student} (falta ${prog.restante.toFixed(2).replace('.', ',')})`, true);
+          }
+        } else {
+          showToast(`Selo conquistado: ${student} (${cls})!`, true);
+        }
         fireConquestConfetti();
       }
       return true;
@@ -1647,6 +1758,9 @@
         <button data-bloco-scope="all" type="button" class="bloco-scope-btn px-2.5 lg:px-3 py-1 rounded-lg text-xs lg:text-sm font-semibold transition ${
           ui.scope.type === 'all' ? 'bg-amber-400 text-slate-950' : 'opacity-70 hover:opacity-100 hover:bg-white/10'
         }">Todos</button>
+        <button data-bloco-scope="rec" type="button" class="bloco-scope-btn px-2.5 lg:px-3 py-1 rounded-lg text-xs lg:text-sm font-semibold transition ${
+          ui.scope.type === 'rec' ? 'bg-emerald-400 text-slate-950' : 'opacity-80 text-emerald-300 hover:opacity-100 hover:bg-emerald-400/15'
+        }">Recuperação</button>
       `;
     }
 
@@ -1663,6 +1777,7 @@
         const num = idx + 1;
         const key = `B${ui.blocoFilter}_${num}`;
         const label = `${String(num).padStart(2, '0')}. ${name}`;
+        if (ui.scope.type === 'rec' && !REC_2026_KEYS.includes(key)) return '';
         if (search && !label.toLowerCase().includes(search)) return '';
         const active = key === ui.activeTopicKey;
         const seals = scopedStudents.filter(st => getScore(st.cls, st.name, key) >= 10).length;
@@ -1717,7 +1832,7 @@
       const q = (document.getElementById('quickStudentSearch').value || '').toLowerCase();
       const students = getScopedStudents();
       const wrap = document.getElementById('quickStudentGrid');
-      const showClsTag = ui.scope.type === 'bloco' || ui.scope.type === 'all';
+      const showClsTag = ui.scope.type === 'bloco' || ui.scope.type === 'all' || ui.scope.type === 'rec';
 
       const filtered = students.filter(st => {
         if (q && !st.name.toLowerCase().includes(q) && !st.cls.toLowerCase().includes(q)) return false;
@@ -1740,7 +1855,13 @@
         return `
           <div data-student="${safeName}" data-cls="${st.cls}" role="button" tabindex="0" title="${safeName}" class="award-student-box flex items-center justify-between gap-1 ${boxPad} rounded-lg border border-white/10 bg-white/[0.02] transition ${earned ? 'opacity-85 cursor-default' : 'cursor-pointer hover:bg-white/10 hover:border-amber-400/35'}">
             <span class="min-w-0 text-left ${nameCls} truncate leading-tight">
-              ${formatShortStudentName(st.name)}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}
+              ${formatShortStudentName(st.name)}${showClsTag ? ` <span class="opacity-45 text-[10px]">·${st.cls}</span>` : ''}${ui.scope.type === 'rec' ? (() => {
+                const p = getRecProgress(st.cls, st.name);
+                return p.aprovado
+                  ? '<span class="ml-1 text-[9px] font-extrabold text-emerald-300">APROVADO</span>'
+                  : (p.provaFinal ? `<span class="ml-1 text-[9px] font-bold text-rose-300">${p.pontos.toFixed(1).replace('.',',')}/${p.meta.toFixed(1).replace('.',',')}·PF</span>`
+                                  : `<span class="ml-1 text-[9px] font-bold text-amber-300">${p.pontos.toFixed(1).replace('.',',')}/${p.meta.toFixed(1).replace('.',',')}</span>`);
+              })() : ''}
             </span>
             <div class="flex items-center gap-0.5 shrink-0">
               ${renderTallyOrSealHTML(pts, ui.activeTopicKey, '', minMode ? 24 : 20)}
@@ -1816,8 +1937,8 @@
 
       const topics = getTopicList(bloco);
       const students = getScopedStudents();
-      const showClsTag = ui.scope.type === 'bloco' || ui.scope.type === 'all';
-      const topicIndices = Array.from({length: 40}, (_, i) => i + 1);
+      const showClsTag = ui.scope.type === 'bloco' || ui.scope.type === 'all' || ui.scope.type === 'rec';
+      const topicIndices = ui.scope.type === 'rec' ? [3, 4, 5, 7, 10, 12, 13, 15, 16, 19] : Array.from({length: 40}, (_, i) => i + 1);
 
       document.getElementById('tallyTableHead').innerHTML = `
         <tr class="border-b border-white/10">
@@ -2113,6 +2234,17 @@
         const raw = btn.dataset.blocoScope;
         if (raw === 'all') {
           ui.scope = { type: 'all', value: 'all' };
+          ui.learnedInRound = {};
+          rebuildRoundQueue();
+          renderAll();
+          return;
+        }
+        if (raw === 'rec') {
+          ui.scope = { type: 'rec', value: 'rec' };
+          ui.blocoFilter = 1;
+          if (!REC_2026_KEYS.includes(ui.activeTopicKey)) {
+            ui.activeTopicKey = 'B1_3';
+          }
           ui.learnedInRound = {};
           rebuildRoundQueue();
           renderAll();
