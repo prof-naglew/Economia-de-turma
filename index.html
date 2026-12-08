@@ -4085,11 +4085,11 @@
                       <span>${p.data} às ${p.hora}</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
-                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq1}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq1 ? 'glass-gold-btn' : 'glass-pill text-white hover:border-[#FFD600]/50'}">
+                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq1}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq1 ? 'glass-gold-btn' : (p.vencedor === 'EMPATE' ? 'bg-cyan-500 text-black shadow-lg' : 'glass-pill text-white hover:border-[#FFD600]/50')}">
                         <div class="text-[10px] opacity-75">Equipe ${p.eq1}</div>
                         <div class="truncate">${escapeHtml(n1)}</div>
                       </button>
-                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq2}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq2 ? 'glass-gold-btn' : 'glass-pill text-white hover:border-[#FFD600]/50'}">
+                      <button type="button" data-xad-jogo="${p.id}" data-xad-win="${p.eq2}" class="btn-xadrez-win py-2.5 px-2.5 rounded-2xl text-xs font-extrabold transition text-center ${p.vencedor === p.eq2 ? 'glass-gold-btn' : (p.vencedor === 'EMPATE' ? 'bg-cyan-500 text-black shadow-lg' : 'glass-pill text-white hover:border-[#FFD600]/50')}">
                         <div class="text-[10px] opacity-75">Equipe ${p.eq2}</div>
                         <div class="truncate">${escapeHtml(n2)}</div>
                       </button>
