@@ -701,6 +701,7 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
+      s = s.replace(/\[quebra\]/gi, '<br>');
       const symbols = [
         [/\\sqrt/g, '√'], [/\\pi/g, 'π'], [/\\times/g, '×'], [/\\div/g, '÷'],
         [/\\pm/g, '±'], [/\\le/g, '≤'], [/\\ge/g, '≥'], [/\\ne/g, '≠'],
@@ -738,7 +739,7 @@
       s = s.replace(/\[fig:balanca:([^:\]]+):([^\]]+)\]/g, (_, l, r) => renderBalancaSVG(l, r));
       s = s.replace(/\[fig:barras:([^\]]+)\]/g, (_, spec) => renderBarrasSVG(spec));
       s = s.replace(/\[fig:egipcio:(\d+)\]/g, (_, nStr) => renderEgipcioSVG(Number(nStr)));
-      s = s.replace(/\n/g, '<br/>');
+      s = s.replace(/\\n|\r?\n/g, '<br/>');
       return s;
     }
 
