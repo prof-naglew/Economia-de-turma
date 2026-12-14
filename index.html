@@ -2145,7 +2145,8 @@
         abaAnterior: 'turma',
         subConfig: null,
         fabMenuAberto: false,
-        sidebarAberta: false
+        sidebarAberta: false,
+        recMinimizados: {}
       };
       let fabAppearTimer = null;
       let fabFadeTimer = null;
@@ -3604,11 +3605,11 @@
         const horarioAtivo = encontrarHorarioAtivoAgora();
         const bimestreAtual = encontrarBimestreAtual();
         const podeVoltar = (session.abaProfessor === 'turma' && !session.escolhendoTurma) || (session.abaProfessor === 'config' && session.subConfig !== null) || (session.abaProfessor !== 'turma' && session.abaProfessor !== 'config');
-        const appLogoSvg = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.8-5 1.7-5 3.5a2.5 2.5 0 0 0 5 0"/></svg>`;
+        const appLogoSvg = `<img src="${IPE_ICON_DEFAULT}" alt="Economia de Fichas" class="w-7 h-7 object-contain pointer-events-none select-none" />`;
         const header = `
           <header class="glass-header px-4 py-3 flex items-center justify-between sticky top-0 z-30">
             <div class="flex items-center gap-2">
-              <button id="btn-toggle-sidebar" title="${session.sidebarAberta ? 'Recolher menu' : 'Abrir menu'}" aria-label="Abrir ou recolher menu lateral" class="w-9 h-9 rounded-xl flex items-center justify-center glass-gold-btn shadow-md hover:scale-105 active:scale-95 transition shrink-0">
+              <button id="btn-toggle-sidebar" title="${session.sidebarAberta ? 'Recolher menu' : 'Abrir menu'}" aria-label="Abrir ou recolher menu lateral" class="w-9 h-9 rounded-xl flex items-center justify-center glass-pill border border-amber-400/40 shadow-md hover:scale-105 active:scale-95 transition shrink-0 p-1">
                 ${appLogoSvg}
               </button>
               ${podeVoltar ? `<button id="btn-voltar-secao" title="Voltar" class="glass-pill w-9 h-9 rounded-xl flex items-center justify-center text-white hover:border-[#FFD600]/60 transition">${svgIcon('arrowLeft', 'w-4 h-4')}</button>` : ''}
@@ -3641,14 +3642,14 @@
         if (session.abaProfessor === 'config') conteudo = renderAbaConfig();
         if (session.abaProfessor === 'atestados') conteudo = renderAbaAtestados();
         if (session.abaProfessor === 'xadrez' && isXadrezVisivel()) conteudo = renderAbaXadrez();
-        if (session.abaProfessor === 'recuperacao') conteudo = renderAbaRecuperacao();
+        if (session.abaProfessor === 'recuperacao' && isRecuperacaoVisivel()) conteudo = renderAbaRecuperacao();
 
         const sidebarNav = `
           <div id="prof-sidebar-backdrop" class="fixed inset-0 bg-black/50 backdrop-blur-[1px] z-40 ${session.sidebarAberta ? 'md:hidden' : 'hidden'}"></div>
           <aside id="prof-sidebar" class="prof-sidebar-drawer fixed top-0 left-0 bottom-0 z-50 w-64 bg-[#111118]/95 backdrop-blur-xl border-r border-white/10 flex flex-col p-3 shadow-2xl ${session.sidebarAberta ? 'translate-x-0 md:sticky md:top-0 md:h-screen md:z-20' : '-translate-x-full md:hidden'}">
             <div class="flex items-center justify-between gap-2 px-2 py-2.5 mb-2 border-b border-white/10">
               <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl glass-gold-btn flex items-center justify-center shrink-0">${appLogoSvg}</span>
+                <span class="w-8 h-8 rounded-xl glass-pill border border-amber-400/40 flex items-center justify-center shrink-0 p-0.5">${appLogoSvg}</span>
                 <div class="leading-tight">
                   <div class="text-xs font-extrabold text-white">Economia de Fichas</div>
                   <div class="text-[10px] text-gray-400">Painel do Professor</div>
@@ -3661,14 +3662,14 @@
               ${navBtn('entregas', 'gift', 'Entregas', pendentesCount)}
               ${navBtn('mercadinho', 'store', 'Loja')}
               ${navBtn('atestados', 'clipboardCheck', 'Atestados')}
-              ${navBtn('recuperacao', 'award', 'Recuperação')}
+              ${isRecuperacaoVisivel() ? navBtn('recuperacao', 'award', 'Recuperação') : ''}
               ${isXadrezVisivel() ? navBtn('xadrez', 'crown', 'Xadrez') : ''}
               ${navBtn('historico', 'history', 'Histórico')}
               ${navBtn('config', 'settings', 'Config')}
             </nav>
             <div class="pt-2 mt-2 border-t border-white/10">
               <button id="btn-rever-tour" class="w-full text-left px-3 py-2 rounded-xl text-[11px] font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition flex items-center gap-2">
-                <span>💡</span><span>Dica do menu</span>
+                <span>✨</span><span>Novidades &amp; Dica</span>
               </button>
             </div>
           </aside>
@@ -3685,51 +3686,139 @@
       }
 
 
-      function maybeShowSidebarTour() {
+      const APP_RELEASE_VERSION = '2026-12-14-v4';
+      const APP_RELEASE_NOTES = {
+        titulo: 'Configuração de Campeonatos e Recuperação',
+        saiu: [
+          'Regras fixas e ocultas para datas de Xadrez e participantes da Recuperação.'
+        ],
+        mudou: [
+          'A aba Config ganhou a seção "Campeonatos & Recuperação" para controlar visibilidade, datas e participantes.'
+        ],
+        novidades: [
+          'Habilite ou agende por data as abas Xadrez e Recuperação quando quiser.',
+          'Selecione os estudantes participantes de campeonatos e da recuperação.',
+          'Defina como a recuperação funciona (pontos por conteúdo, mínimos do OMR, teto e regra exibida).'
+        ]
+      };
+
+      function maybeShowSidebarTour(force = false) {
         try {
-          if (localStorage.getItem('econ_sidebar_tour_v1') === '1') return;
-        } catch (e) { return; }
+          if (!force && localStorage.getItem('econ_release_seen_v') === APP_RELEASE_VERSION) return;
+        } catch (e) { if (!force) return; }
         const btn = document.getElementById('btn-toggle-sidebar');
         if (!btn) return;
-        if (document.getElementById('sidebar-spotlight-tour')) return;
+        const existing = document.getElementById('sidebar-spotlight-tour');
+        if (existing) existing.remove();
 
-        const rect = btn.getBoundingClientRect();
-        const pad = 8;
-        const size = Math.max(rect.width, rect.height) + pad * 2;
-        const left = rect.left + rect.width / 2 - size / 2;
-        const top = rect.top + rect.height / 2 - size / 2;
+        let step = 1; // 1 = spotlight on sidebar icon, 2 = what's new & what moved
 
-        const overlay = document.createElement('div');
-        overlay.id = 'sidebar-spotlight-tour';
-        overlay.className = 'fixed inset-0 z-[70]';
-        overlay.innerHTML = `
-          <div id="tour-hole-click" title="Abrir menu lateral" style="position:fixed;left:${left}px;top:${top}px;width:${size}px;height:${size}px;border-radius:9999px;cursor:pointer;" class="spotlight-hole"></div>
-          <div style="position:fixed;left:${Math.max(12, left)}px;top:${top + size + 16}px;max-width:290px;" class="glass-card rounded-2xl p-4 border border-amber-400/50 shadow-2xl text-white">
-            <div style="position:absolute;top:-7px;left:${Math.max(18, size / 2 - 6)}px;width:12px;height:12px;transform:rotate(45deg);background:rgba(24,24,32,0.96);border-left:1px solid rgba(251,191,36,0.5);border-top:1px solid rgba(251,191,36,0.5);"></div>
-            <div class="flex items-center gap-2 mb-1.5">
-              <span class="text-base">✨</span>
-              <h4 class="font-extrabold text-sm text-amarelo">Menu lateral retrátil</h4>
-            </div>
-            <p class="text-xs text-gray-200 leading-relaxed mb-3">
-              Clique no <strong>símbolo do app</strong> aqui no canto superior esquerdo sempre que quiser abrir ou recolher as abas do menu lateral.
-            </p>
-            <div class="flex justify-end gap-2">
-              <button id="btn-tour-ok" class="px-3.5 py-1.5 rounded-xl bg-amarelo text-slate-950 font-extrabold text-xs shadow">Entendi</button>
-            </div>
-          </div>
-        `;
-        document.body.appendChild(overlay);
+        function renderStep() {
+          const oldOv = document.getElementById('sidebar-spotlight-tour');
+          if (oldOv) oldOv.remove();
 
-        const dismiss = (openSidebar = false) => {
-          try { localStorage.setItem('econ_sidebar_tour_v1', '1'); } catch (e) {}
-          overlay.remove();
+          const overlay = document.createElement('div');
+          overlay.id = 'sidebar-spotlight-tour';
+          overlay.className = 'fixed inset-0 z-[70]';
+
+          if (step === 1) {
+            const rect = btn.getBoundingClientRect();
+            const pad = 8;
+            const size = Math.max(rect.width, rect.height) + pad * 2;
+            const left = rect.left + rect.width / 2 - size / 2;
+            const top = rect.top + rect.height / 2 - size / 2;
+
+            overlay.innerHTML = `
+              <div id="tour-hole-click" title="Abrir menu lateral" style="position:fixed;left:${left}px;top:${top}px;width:${size}px;height:${size}px;border-radius:9999px;cursor:pointer;" class="spotlight-hole"></div>
+              <div style="position:fixed;left:${Math.max(12, left)}px;top:${top + size + 16}px;max-width:310px;" class="glass-card rounded-2xl p-4 border border-amber-400/50 shadow-2xl text-white">
+                <div style="position:absolute;top:-7px;left:${Math.max(18, size / 2 - 6)}px;width:12px;height:12px;transform:rotate(45deg);background:rgba(24,24,32,0.96);border-left:1px solid rgba(251,191,36,0.5);border-top:1px solid rgba(251,191,36,0.5);"></div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-base">✨</span>
+                    <h4 class="font-extrabold text-sm text-amarelo">1/2 · Menu lateral retrátil</h4>
+                  </div>
+                </div>
+                <p class="text-xs text-gray-200 leading-relaxed mb-3">
+                  A barra de abas saiu do rodapé e agora fica no <strong>menu lateral à esquerda</strong>. Clique no <strong>símbolo do app</strong> aqui no canto superior esquerdo para abrir ou recolher.
+                </p>
+                <div class="flex justify-between items-center gap-2">
+                  <button id="btn-tour-skip" class="text-[11px] text-gray-400 hover:text-white font-semibold">Pular</button>
+                  <button id="btn-tour-next" class="px-3.5 py-1.5 rounded-xl bg-amarelo text-slate-950 font-extrabold text-xs shadow">Ver novidades →</button>
+                </div>
+              </div>
+            `;
+            document.body.appendChild(overlay);
+
+            document.getElementById('btn-tour-skip').onclick = () => dismiss(false);
+            document.getElementById('btn-tour-next').onclick = () => { step = 2; renderStep(); };
+            document.getElementById('tour-hole-click').onclick = () => {
+              dismiss(true);
+            };
+          } else {
+            overlay.className = 'fixed inset-0 z-[70] bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4';
+            overlay.innerHTML = `
+              <div class="glass-card rounded-3xl w-full max-w-md p-5 border border-amber-400/40 shadow-2xl text-white space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-lg">🚀</span>
+                    <h4 class="font-extrabold text-base text-amarelo">2/2 · ${escapeHtml(APP_RELEASE_NOTES.titulo)}</h4>
+                  </div>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-gray-300">${APP_RELEASE_VERSION}</span>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <div class="rounded-2xl bg-rose-500/10 border border-rose-400/30 p-2.5">
+                    <div class="font-extrabold text-rose-300 mb-1">O que saiu</div>
+                    <ul class="list-disc list-inside text-gray-200 space-y-0.5">
+                      ${APP_RELEASE_NOTES.saiu.map(x => `<li>${escapeHtml(x)}</li>`).join('')}
+                    </ul>
+                  </div>
+                  <div class="rounded-2xl bg-sky-500/10 border border-sky-400/30 p-2.5">
+                    <div class="font-extrabold text-sky-300 mb-1">O que mudou de lugar</div>
+                    <ul class="list-disc list-inside text-gray-200 space-y-0.5">
+                      ${APP_RELEASE_NOTES.mudou.map(x => `<li>${escapeHtml(x)}</li>`).join('')}
+                    </ul>
+                  </div>
+                  <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 p-2.5">
+                    <div class="font-extrabold text-emerald-300 mb-1">Novidades para usar</div>
+                    <ul class="list-disc list-inside text-gray-200 space-y-0.5">
+                      ${APP_RELEASE_NOTES.novidades.map(x => `<li>${escapeHtml(x)}</li>`).join('')}
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap justify-between items-center gap-2 pt-1">
+                  <button id="btn-tour-back" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">← Voltar</button>
+                  <div class="flex gap-2">
+                    <button id="btn-tour-ir-rec" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">Abrir Recuperação</button>
+                    <button id="btn-tour-done" class="px-3.5 py-1.5 rounded-xl bg-amarelo text-slate-950 font-extrabold text-xs">Entendi</button>
+                  </div>
+                </div>
+              </div>
+            `;
+            document.body.appendChild(overlay);
+
+            document.getElementById('btn-tour-back').onclick = () => { step = 1; renderStep(); };
+            document.getElementById('btn-tour-done').onclick = () => dismiss(false);
+            document.getElementById('btn-tour-ir-rec').onclick = () => {
+              dismiss(false);
+              session.abaProfessor = 'recuperacao';
+              render();
+            };
+          }
+        }
+
+        function dismiss(openSidebar = false) {
+          try { localStorage.setItem('econ_release_seen_v', APP_RELEASE_VERSION); } catch (e) {}
+          const ov = document.getElementById('sidebar-spotlight-tour');
+          if (ov) ov.remove();
           if (openSidebar) {
             session.sidebarAberta = true;
             render();
           }
-        };
-        document.getElementById('btn-tour-ok').onclick = () => dismiss(false);
-        document.getElementById('tour-hole-click').onclick = () => dismiss(true);
+        }
+
+        renderStep();
       }
 
       function navBtn(aba, icone, label, badge = 0) {
@@ -4085,10 +4174,23 @@
 
       function garantirEstadoRecuperacao() {
         if (!db.recuperacao2026 || typeof db.recuperacao2026 !== 'object') {
-          db.recuperacao2026 = { scores: {}, metas: {}, gabaritos: {}, updatedAt: 0 };
+          db.recuperacao2026 = { scores: {}, metas: {}, gabaritos: {}, dataFimConteudo: '2026-12-14', updatedAt: 0 };
         }
         if (!db.recuperacao2026.scores) db.recuperacao2026.scores = {};
         if (!db.recuperacao2026.metas) db.recuperacao2026.metas = {};
+        if (db.recuperacao2026.dataFimConteudo === undefined) db.recuperacao2026.dataFimConteudo = '2026-12-14';
+        if (!db.recuperacao2026.config || typeof db.recuperacao2026.config !== 'object') {
+          db.recuperacao2026.config = {};
+        }
+        const cfg = db.recuperacao2026.config;
+        if (!cfg.modo) cfg.modo = 'ativo';
+        if (cfg.dataInicio === undefined) cfg.dataInicio = '';
+        if (cfg.dataFim === undefined) cfg.dataFim = '';
+        if (!cfg.pontosPorConteudo || isNaN(Number(cfg.pontosPorConteudo))) cfg.pontosPorConteudo = 1.2;
+        if (!cfg.reqV1 || isNaN(Number(cfg.reqV1))) cfg.reqV1 = 3;
+        if (!cfg.reqV2V3 || isNaN(Number(cfg.reqV2V3))) cfg.reqV2V3 = 2;
+        if (cfg.tetoSemPF === undefined || isNaN(Number(cfg.tetoSemPF))) cfg.tetoSemPF = 12.0;
+        if (cfg.descricaoFuncionamento === undefined) cfg.descricaoFuncionamento = 'Cada conteúdo concluído na recuperação vale 1,2 pt (independente do ano letivo).';
         if (!db.recuperacao2026.gabaritos || typeof db.recuperacao2026.gabaritos !== 'object') {
           db.recuperacao2026.gabaritos = {};
         }
@@ -4099,20 +4201,41 @@
         return db.recuperacao2026;
       }
 
+      function isRecuperacaoVisivel() {
+        const cfg = garantirEstadoRecuperacao().config;
+        if (cfg.modo === 'oculto') return false;
+        if (cfg.modo === 'ativo') return true;
+        const h = hojeISO();
+        if (cfg.dataInicio && h < cfg.dataInicio) return false;
+        if (cfg.dataFim && h > cfg.dataFim) return false;
+        return true;
+      }
+
+      function getRecParticipantes() {
+        const rec = garantirEstadoRecuperacao();
+        if (Array.isArray(rec.participantes)) return rec.participantes;
+        return REC_2026_ALUNOS;
+      }
+
       function getRecStudentStats(al) {
         const rec = garantirEstadoRecuperacao();
+        const cfg = rec.config;
         const key = `${al.turma}|${al.nome}`;
-        const meta = rec.metas[key] !== undefined ? Number(rec.metas[key]) : al.faltam;
+        const meta = rec.metas[key] !== undefined ? Number(rec.metas[key]) : Number(al.faltam || 0);
         const map = rec.scores[key] || {};
         let concluidos = 0;
         REC_2026_CONTEUDOS.forEach(c => {
           if (Number(map[c.key] || 0) >= 10) concluidos++;
         });
-        const pontos = Math.round(concluidos * 1.2 * 100) / 100;
+        const ptPorCont = Number(cfg.pontosPorConteudo || 1.2);
+        const teto = Number(cfg.tetoSemPF !== undefined ? cfg.tetoSemPF : 12.0);
+        const pontos = Math.round(concluidos * ptPorCont * 100) / 100;
         const restante = Math.max(0, Math.round((meta - pontos) * 100) / 100);
         const aprovado = restante <= 0.001;
-        const provaFinal = !aprovado && meta > 12.0;
-        return { key, meta, map, concluidos, pontos, restante, aprovado, provaFinal };
+        const dataFim = rec.dataFimConteudo || '';
+        const prazoEncerrado = !!dataFim && hojeISO() >= dataFim;
+        const provaFinal = !aprovado && (meta > teto || prazoEncerrado);
+        return { key, meta, map, concluidos, pontos, restante, aprovado, provaFinal, prazoEncerrado, ptPorCont };
       }
 
       function renderAbaRecuperacao() {
@@ -4120,7 +4243,7 @@
         const filtroTurma = session.recFiltroTurma || 'todas';
         const busca = (session.recBusca || '').trim().toLowerCase();
 
-        const enriched = REC_2026_ALUNOS.map(al => ({ ...al, ...getRecStudentStats(al) }));
+        const enriched = getRecParticipantes().map(al => ({ ...al, ...getRecStudentStats(al) }));
         const totalAprov = enriched.filter(a => a.aprovado).length;
         const totalAnd = enriched.filter(a => !a.aprovado && !a.provaFinal).length;
         const totalPF = enriched.filter(a => a.provaFinal).length;
@@ -4142,7 +4265,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <h2 class="font-extrabold text-base text-white">Recuperação 2026 · Flashcards &amp; Checkpoints</h2>
-                  <p class="text-[11px] text-gray-400">Cada conteúdo concluído na recuperação vale <strong class="text-amber-300">1,2 pt</strong> (independente do ano letivo).</p>
+                  <p class="text-[11px] text-gray-400">${escapeHtml(garantirEstadoRecuperacao().config.descricaoFuncionamento || "Cada conteúdo concluído na recuperação vale 1,2 pt.")}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <button id="btn-rec-gabaritos" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition flex items-center gap-1.5">
@@ -4181,18 +4304,42 @@
                 `).join('')}
               </div>
 
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 mb-2.5">
                 <div class="flex gap-1 flex-wrap">
                   ${['todas', '6A', '6B', '7A', '7B', '8A'].map(t => `
                     <button data-rec-turma="${t}" class="btn-rec-turma px-2 py-1 rounded-lg text-[11px] font-bold transition ${filtroTurma === t ? 'bg-sky-400 text-slate-950' : 'bg-white/5 text-gray-300 hover:bg-white/10'}">${t === 'todas' ? 'Todas' : t}</button>
                   `).join('')}
                 </div>
                 <input id="rec-busca-inp" type="text" value="${escapeHtml(session.recBusca || '')}" placeholder="Buscar estudante..." class="flex-1 min-w-[140px] rounded-xl bg-black/30 border border-white/15 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-400" />
+                <button id="btn-rec-min-todos" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-gray-200 border border-white/15 transition">
+                  ${filtrados.length > 0 && filtrados.every(a => session.recMinimizados && session.recMinimizados[a.key]) ? 'Expandir todos' : 'Minimizar todos'}
+                </button>
               </div>
+
+              ${(() => {
+                const recCfg = garantirEstadoRecuperacao();
+                const df = recCfg.dataFimConteudo || '';
+                const enc = !!df && hojeISO() >= df;
+                const dfFmt = df ? df.split('-').reverse().join('/') : '';
+                return `
+                  <div class="rounded-2xl bg-black/25 border border-white/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-bold text-gray-300">Fim da aprovação por conteúdo:</span>
+                      <input id="inp-rec-data-fim" type="date" value="${escapeHtml(df)}" class="rounded-lg bg-black/40 border border-white/20 px-2 py-1 text-xs text-white outline-none focus:border-amber-400" />
+                      ${df ? `<button id="btn-rec-limpar-data" class="text-[10px] underline text-gray-400 hover:text-white">Sem limite</button>` : ''}
+                    </div>
+                    <span class="font-bold ${enc ? 'text-rose-300' : 'text-emerald-300'}">
+                      ${df ? (enc ? `Prazo encerrado (${dfFmt}) · não aprovados vão para Prova Final` : `Aberta até ${dfFmt}`) : 'Sem data limite'}
+                    </span>
+                  </div>
+                `;
+              })()}
             </div>
 
             <div class="space-y-2.5">
               ${filtrados.length === 0 ? `<div class="glass-card rounded-2xl p-6 text-center text-xs text-gray-400">Nenhum estudante encontrado neste filtro.</div>` : filtrados.map(al => {
+                const minMap = session.recMinimizados || {};
+                const isMin = !!minMap[al.key];
                 const badgeCls = al.aprovado
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
                   : (al.provaFinal ? 'bg-rose-500/20 text-rose-300 border-rose-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40');
@@ -4202,40 +4349,45 @@
                 const pct = Math.min(100, Math.round((al.pontos / Math.max(0.01, al.meta)) * 100));
                 return `
                   <div class="glass-card rounded-2xl p-3 border ${al.aprovado ? 'border-emerald-400/40 bg-emerald-500/5' : 'border-white/10'}">
-                    <div class="flex items-start justify-between gap-2 mb-2">
-                      <div class="min-w-0">
+                    <div class="flex items-start justify-between gap-2 ${isMin ? '' : 'mb-2'}">
+                      <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 flex-wrap">
+                          <button data-rec-min="${escapeHtml(al.key)}" title="${isMin ? 'Expandir' : 'Minimizar'}" class="btn-rec-min w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-bold flex items-center justify-center shrink-0">${isMin ? '▸' : '▾'}</button>
                           <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-white/10 text-gray-200">${al.turma}</span>
                           <span class="font-bold text-sm text-white truncate">${escapeHtml(al.nome)}</span>
                           <span class="text-[10px] text-gray-400">${al.trilha}</span>
                         </div>
-                        <div class="text-[11px] text-gray-300 mt-1 flex items-center gap-2 flex-wrap">
-                          <span>Conquistado: <strong class="text-white">${fmt(al.pontos)}</strong> / Meta: <strong class="text-amber-300">${fmt(al.meta)}</strong></span>
-                          <button data-rec-meta="${escapeHtml(al.key)}" class="btn-rec-meta text-[10px] underline text-sky-300 hover:text-sky-200">Editar meta</button>
-                        </div>
+                        ${isMin ? '' : `
+                          <div class="text-[11px] text-gray-300 mt-1 flex items-center gap-2 flex-wrap">
+                            <span>Conquistado: <strong class="text-white">${fmt(al.pontos)}</strong> / Meta: <strong class="text-amber-300">${fmt(al.meta)}</strong></span>
+                            <button data-rec-meta="${escapeHtml(al.key)}" class="btn-rec-meta text-[10px] underline text-sky-300 hover:text-sky-200">Editar meta</button>
+                          </div>
+                        `}
                       </div>
                       <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-full border ${badgeCls}">${badgeTxt}</span>
                     </div>
 
-                    <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden mb-2.5">
-                      <div class="h-full transition-all ${al.aprovado ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${pct}%"></div>
-                    </div>
+                    ${isMin ? '' : `
+                      <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden mb-2.5">
+                        <div class="h-full transition-all ${al.aprovado ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${pct}%"></div>
+                      </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                      ${REC_2026_CONTEUDOS.map(c => {
-                        const done = Number(al.map[c.key] || 0) >= 10;
-                        return `
-                          <button data-rec-toggle="${escapeHtml(al.key)}" data-rec-topic="${c.key}" class="btn-rec-toggle px-2 py-1.5 rounded-xl text-[11px] font-bold border text-left transition flex items-center justify-between gap-1 ${
-                            done
-                              ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
-                          }">
-                            <span class="truncate">${c.num}. ${c.label}</span>
-                            <span>${done ? '✓' : '○'}</span>
-                          </button>
-                        `;
-                      }).join('')}
-                    </div>
+                      <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                        ${REC_2026_CONTEUDOS.map(c => {
+                          const done = Number(al.map[c.key] || 0) >= 10;
+                          return `
+                            <button data-rec-toggle="${escapeHtml(al.key)}" data-rec-topic="${c.key}" class="btn-rec-toggle px-2 py-1.5 rounded-xl text-[11px] font-bold border text-left transition flex items-center justify-between gap-1 ${
+                              done
+                                ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                                : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+                            }">
+                              <span class="truncate">${c.num}. ${c.label}</span>
+                              <span>${done ? '✓' : '○'}</span>
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    `}
                   </div>
                 `;
               }).join('')}
@@ -4679,14 +4831,14 @@
           bubbles: [],
           items: [],
           checkedContents: {},
-          selectedStudentKey: `${REC_2026_ALUNOS[0].turma}|${REC_2026_ALUNOS[0].nome}`,
+          selectedStudentKey: (() => { const ps = getRecParticipantes(); return ps.length ? `${ps[0].turma}|${ps[0].nome}` : ''; })(),
           showCalib: false
         };
 
         function recomputeConcludedContents() {
           const rec = garantirEstadoRecuperacao();
           const gab = rec.gabaritos[omrState.versao] || [];
-          const reqPerContent = omrState.versao === 'V1' ? 3 : 2;
+          const recCfgOmr = garantirEstadoRecuperacao().config; const reqPerContent = omrState.versao === 'V1' ? Number(recCfgOmr.reqV1 || 3) : Number(recCfgOmr.reqV2V3 || 2);
           const map = {};
           REC_2026_CONTEUDOS.forEach(c => {
             const sub = omrState.items.filter(it => it.contentKey === c.key);
@@ -5081,7 +5233,7 @@
               </div>
 
               <div class="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2.5">
-                <div class="text-xs font-extrabold text-amber-300">Conteúdos Conquistados para Aplicar (+1,2 pt cada)</div>
+                <div class="text-xs font-extrabold text-amber-300">Conteúdos Conquistados para Aplicar (+${Number(garantirEstadoRecuperacao().config.pontosPorConteudo || 1.2).toFixed(1).replace('.', ',')} pt cada)</div>
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                   ${REC_2026_CONTEUDOS.map(c => {
                     const chk = !!omrState.checkedContents[c.key];
@@ -5098,7 +5250,7 @@
 
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                   <select id="sel-omr-aluno" class="flex-1 min-w-[180px] rounded-xl bg-black/40 border border-white/20 px-3 py-2 text-xs text-white outline-none">
-                    ${REC_2026_ALUNOS.map(al => {
+                    ${getRecParticipantes().map(al => {
                       const k = `${al.turma}|${al.nome}`;
                       return `<option value="${escapeHtml(k)}" ${omrState.selectedStudentKey === k ? 'selected' : ''}>${al.turma} — ${escapeHtml(al.nome)}</option>`;
                     }).join('')}
@@ -5176,8 +5328,30 @@
       }
 
 
+      function garantirConfigCampeonatos() {
+        if (!db.config.campeonatos || typeof db.config.campeonatos !== 'object') {
+          db.config.campeonatos = {
+            modo: 'auto',
+            dataInicio: '',
+            dataFim: '2026-12-06',
+            participantes: []
+          };
+        }
+        if (!db.config.campeonatos.modo) db.config.campeonatos.modo = 'auto';
+        if (db.config.campeonatos.dataInicio === undefined) db.config.campeonatos.dataInicio = '';
+        if (db.config.campeonatos.dataFim === undefined) db.config.campeonatos.dataFim = '2026-12-06';
+        if (!Array.isArray(db.config.campeonatos.participantes)) db.config.campeonatos.participantes = [];
+        return db.config.campeonatos;
+      }
+
       function isXadrezVisivel() {
-        return hojeISO() <= '2026-12-06';
+        const cfg = garantirConfigCampeonatos();
+        if (cfg.modo === 'oculto') return false;
+        if (cfg.modo === 'ativo') return true;
+        const h = hojeISO();
+        if (cfg.dataInicio && h < cfg.dataInicio) return false;
+        if (cfg.dataFim && h > cfg.dataFim) return false;
+        return true;
       }
 
       function criarXadrezPadrao() {
@@ -5631,6 +5805,7 @@
           const categorias = [
             { id: 'escola', icone: 'users', titulo: 'Escola', desc: 'Turmas, horários e bimestres' },
             { id: 'regras', icone: 'star', titulo: 'Regras', desc: 'Presença, cargos e atividades' },
+            { id: 'eventos', icone: 'award', titulo: 'Campeonatos & Recuperação', desc: 'Ativar abas, datas, participantes e regras' },
             { id: 'app', icone: 'settings', titulo: 'Aplicativo', desc: 'Biometria, tema, backup, ícone e moeda' }
           ];
           return `
@@ -5649,6 +5824,192 @@
                   <span class="text-amarelo font-bold text-sm shrink-0">&rarr;</span>
                 </button>
               `).join('')}
+            </div>
+          `;
+        }
+
+        if (session.subConfig === 'eventos') {
+          const campCfg = garantirConfigCampeonatos();
+          const rec = garantirEstadoRecuperacao();
+          const recCfg = rec.config;
+          const recParts = getRecParticipantes();
+          const recKeysSet = new Set(recParts.map(a => `${a.turma}|${a.nome}`));
+          const campSet = new Set(campCfg.participantes || []);
+
+          // Gather all school students + REC_2026_ALUNOS
+          const todosEstudantesMap = new Map();
+          REC_2026_ALUNOS.forEach(a => {
+            const k = `${a.turma}|${a.nome}`;
+            todosEstudantesMap.set(k, { key: k, turma: a.turma, nome: a.nome, faltam: a.faltam, trilha: a.trilha || '○' });
+          });
+          (db.turmas || []).forEach(t => {
+            (t.alunos || []).forEach(al => {
+              const tNome = String(t.nome || '').replace(/\s+/g, '');
+              const k = `${tNome}|${al.nome}`;
+              if (!todosEstudantesMap.has(k)) {
+                todosEstudantesMap.set(k, { key: k, turma: tNome || t.nome, nome: al.nome, faltam: 6.0, trilha: '○' });
+              }
+            });
+          });
+          const todosEstudantes = Array.from(todosEstudantesMap.values()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome, 'pt-BR'));
+          const buscaEvt = (session.cfgEvtBusca || '').trim().toLowerCase();
+          const turmaEvt = session.cfgEvtTurma || 'todas';
+          const turmasUnicas = ['todas', ...Array.from(new Set(todosEstudantes.map(x => x.turma)))];
+          const estFiltrados = todosEstudantes.filter(e => {
+            if (turmaEvt !== 'todas' && e.turma !== turmaEvt) return false;
+            if (buscaEvt && !e.nome.toLowerCase().includes(buscaEvt) && !e.turma.toLowerCase().includes(buscaEvt)) return false;
+            return true;
+          });
+
+          return `
+            <h2 class="font-extrabold text-lg mb-4">Campeonatos &amp; Recuperação</h2>
+
+            <div class="space-y-4">
+              <!-- CAMPEONATOS (XADREZ) -->
+              <div class="glass-card rounded-3xl p-4 border border-white/10 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-extrabold text-sm text-amarelo">Campeonatos (Xadrez)</h3>
+                    <p class="text-[11px] text-gray-400">Defina quando a aba aparece e quem participa.</p>
+                  </div>
+                  <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${isXadrezVisivel() ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-gray-400'}">
+                    ${isXadrezVisivel() ? 'Aba visível' : 'Aba oculta'}
+                  </span>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${[
+                    ['ativo', 'Sempre ativa'],
+                    ['auto', 'Ativar por datas'],
+                    ['oculto', 'Desativada']
+                  ].map(([m, lbl]) => `
+                    <button data-camp-modo="${m}" class="btn-camp-modo px-3 py-1.5 rounded-xl text-xs font-bold transition ${campCfg.modo === m ? 'bg-amarelo text-slate-950' : 'bg-white/10 text-gray-300 hover:bg-white/15'}">${lbl}</button>
+                  `).join('')}
+                </div>
+
+                ${campCfg.modo === 'auto' ? `
+                  <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="flex flex-col gap-1 text-gray-400">Data início
+                      <input id="inp-camp-ini" type="date" value="${escapeHtml(campCfg.dataInicio || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Data fim
+                      <input id="inp-camp-fim" type="date" value="${escapeHtml(campCfg.dataFim || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                  </div>
+                ` : ''}
+
+                <div class="pt-2 border-t border-white/10">
+                  <div class="flex items-center justify-between text-xs mb-2">
+                    <span class="font-bold text-gray-300">Participantes selecionados: <strong class="text-amarelo">${campSet.size}</strong></span>
+                    ${campSet.size > 0 ? `<button id="btn-camp-limpar-part" class="text-[11px] underline text-rose-300">Limpar seleção</button>` : ''}
+                  </div>
+                  <div class="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                    ${estFiltrados.map(e => {
+                      const sel = campSet.has(e.key);
+                      return `
+                        <button data-camp-part="${escapeHtml(e.key)}" class="btn-camp-part px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border text-left flex items-center justify-between gap-2 ${
+                          sel ? 'bg-amber-400/20 border-amber-400/50 text-amarelo' : 'bg-black/25 border-white/10 text-gray-300'
+                        }">
+                          <span class="truncate"><span class="opacity-65 mr-1">${escapeHtml(e.turma)}</span>${escapeHtml(e.nome)}</span>
+                          <span>${sel ? '✓' : '+'}</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <!-- RECUPERAÇÃO -->
+              <div class="glass-card rounded-3xl p-4 border border-white/10 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-extrabold text-sm text-emerald-300">Recuperação</h3>
+                    <p class="text-[11px] text-gray-400">Visibilidade da aba, funcionamento e participantes.</p>
+                  </div>
+                  <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${isRecuperacaoVisivel() ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-gray-400'}">
+                    ${isRecuperacaoVisivel() ? 'Aba visível' : 'Aba oculta'}
+                  </span>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${[
+                    ['ativo', 'Sempre ativa'],
+                    ['auto', 'Ativar por datas'],
+                    ['oculto', 'Desativada']
+                  ].map(([m, lbl]) => `
+                    <button data-rec-cfg-modo="${m}" class="btn-rec-cfg-modo px-3 py-1.5 rounded-xl text-xs font-bold transition ${recCfg.modo === m ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-gray-300 hover:bg-white/15'}">${lbl}</button>
+                  `).join('')}
+                </div>
+
+                ${recCfg.modo === 'auto' ? `
+                  <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="flex flex-col gap-1 text-gray-400">Aba visível de
+                      <input id="inp-rec-vis-ini" type="date" value="${escapeHtml(recCfg.dataInicio || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Aba visível até
+                      <input id="inp-rec-vis-fim" type="date" value="${escapeHtml(recCfg.dataFim || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                  </div>
+                ` : ''}
+
+                <div class="pt-2 border-t border-white/10 space-y-2.5">
+                  <div class="text-xs font-extrabold text-white">Como a Recuperação funciona</div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <label class="flex flex-col gap-1 text-gray-400">Pts por conteúdo
+                      <input id="inp-rec-pt-cont" type="number" step="0.1" min="0.1" value="${recCfg.pontosPorConteudo}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Teto sem Prova Final
+                      <input id="inp-rec-teto" type="number" step="0.5" min="0" value="${recCfg.tetoSemPF}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Mín. acertos V1 (de 4)
+                      <input id="inp-rec-req-v1" type="number" min="1" max="4" value="${recCfg.reqV1}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Mín. acertos V2/V3 (de 2)
+                      <input id="inp-rec-req-v2" type="number" min="1" max="2" value="${recCfg.reqV2V3}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <label class="flex flex-col gap-1 text-gray-400">Fim da aprovação por conteúdo
+                      <input id="inp-rec-cfg-dfim" type="date" value="${escapeHtml(rec.dataFimConteudo || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                    <label class="flex flex-col gap-1 text-gray-400">Descrição exibida na aba
+                      <input id="inp-rec-desc" type="text" value="${escapeHtml(recCfg.descricaoFuncionamento || '')}" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1.5 text-white outline-none" />
+                    </label>
+                  </div>
+                  <button id="btn-salvar-rec-regras" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">Salvar regras da Recuperação</button>
+                </div>
+
+                <div class="pt-2 border-t border-white/10 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-gray-300">Participantes da Recuperação: <strong class="text-emerald-300">${recParts.length}</strong></span>
+                    <div class="flex gap-2">
+                      <button id="btn-rec-part-padrao" class="text-[11px] underline text-sky-300">Restaurar padrão (41)</button>
+                      <button id="btn-rec-part-limpar" class="text-[11px] underline text-rose-300">Desmarcar todos</button>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 items-center">
+                    <div class="flex gap-1 flex-wrap">
+                      ${turmasUnicas.map(t => `
+                        <button data-evt-turma="${escapeHtml(t)}" class="btn-evt-turma px-2 py-1 rounded-lg text-[10px] font-bold ${turmaEvt === t ? 'bg-sky-400 text-slate-950' : 'bg-white/10 text-gray-300'}">${t === 'todas' ? 'Todas' : escapeHtml(t)}</button>
+                      `).join('')}
+                    </div>
+                    <input id="inp-evt-busca" type="text" value="${escapeHtml(session.cfgEvtBusca || '')}" placeholder="Filtrar estudante..." class="flex-1 min-w-[130px] rounded-xl bg-black/40 border border-white/15 px-2.5 py-1 text-xs text-white outline-none" />
+                  </div>
+                  <div class="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                    ${estFiltrados.map(e => {
+                      const sel = recKeysSet.has(e.key);
+                      return `
+                        <button data-rec-part="${escapeHtml(e.key)}" class="btn-rec-part px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border text-left flex items-center justify-between gap-2 ${
+                          sel ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200' : 'bg-black/25 border-white/10 text-gray-400'
+                        }">
+                          <span class="truncate"><span class="opacity-65 mr-1">${escapeHtml(e.turma)}</span>${escapeHtml(e.nome)}</span>
+                          <span>${sel ? '✓' : '○'}</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
             </div>
           `;
         }
@@ -6008,7 +6369,7 @@
         const btnReverTour = document.getElementById('btn-rever-tour');
         if (btnReverTour) {
           btnReverTour.onclick = () => {
-            try { localStorage.removeItem('econ_sidebar_tour_v1'); } catch (e) {}
+            try { localStorage.removeItem('econ_release_seen_v'); } catch (e) {}
             session.sidebarAberta = false;
             render();
           };
@@ -6719,6 +7080,54 @@
           if (btnGab) btnGab.onclick = () => abrirModalGabaritos('V1');
           const btnOmr = document.getElementById('btn-rec-omr');
           if (btnOmr) btnOmr.onclick = () => abrirModalOMR();
+          const inpDataFim = document.getElementById('inp-rec-data-fim');
+          if (inpDataFim) {
+            inpDataFim.onchange = () => {
+              const rec = garantirEstadoRecuperacao();
+              rec.dataFimConteudo = inpDataFim.value || '';
+              rec.updatedAt = Date.now();
+              salvarEstado();
+              render();
+            };
+          }
+          const btnLimparData = document.getElementById('btn-rec-limpar-data');
+          if (btnLimparData) {
+            btnLimparData.onclick = () => {
+              const rec = garantirEstadoRecuperacao();
+              rec.dataFimConteudo = '';
+              rec.updatedAt = Date.now();
+              salvarEstado();
+              render();
+            };
+          }
+          document.querySelectorAll('.btn-rec-min').forEach(b => {
+            b.onclick = () => {
+              if (!session.recMinimizados) session.recMinimizados = {};
+              const k = b.dataset.recMin;
+              session.recMinimizados[k] = !session.recMinimizados[k];
+              render();
+            };
+          });
+          const btnMinTodos = document.getElementById('btn-rec-min-todos');
+          if (btnMinTodos) {
+            btnMinTodos.onclick = () => {
+              if (!session.recMinimizados) session.recMinimizados = {};
+              const filtroStatus = session.recFiltroStatus || 'todos';
+              const filtroTurma = session.recFiltroTurma || 'todas';
+              const busca = (session.recBusca || '').trim().toLowerCase();
+              const visiveis = getRecParticipantes().map(al => ({ ...al, ...getRecStudentStats(al) })).filter(a => {
+                if (filtroTurma !== 'todas' && a.turma !== filtroTurma) return false;
+                if (filtroStatus === 'aprovados' && !a.aprovado) return false;
+                if (filtroStatus === 'andamento' && (a.aprovado || a.provaFinal)) return false;
+                if (filtroStatus === 'pf' && !a.provaFinal) return false;
+                if (busca && !a.nome.toLowerCase().includes(busca) && !a.turma.toLowerCase().includes(busca)) return false;
+                return true;
+              });
+              const todosMin = visiveis.length > 0 && visiveis.every(a => session.recMinimizados[a.key]);
+              visiveis.forEach(a => { session.recMinimizados[a.key] = !todosMin; });
+              render();
+            };
+          }
           document.querySelectorAll('.btn-rec-status').forEach(b => {
             b.onclick = () => { session.recFiltroStatus = b.dataset.recStatus; render(); };
           });
@@ -7076,6 +7485,126 @@
               b.onclick = () => {
                 const r = db.regras.find(x => x.id === Number(b.dataset.editRegra));
                 if (r) abrirModalRegraGlobal(r);
+              };
+            });
+          }
+
+          if (session.subConfig === 'eventos') {
+            const campCfg = garantirConfigCampeonatos();
+            const rec = garantirEstadoRecuperacao();
+            const recCfg = rec.config;
+
+            document.querySelectorAll('.btn-camp-modo').forEach(b => {
+              b.onclick = () => {
+                campCfg.modo = b.dataset.campModo;
+                salvarEstado();
+                render();
+              };
+            });
+            const inpCampIni = document.getElementById('inp-camp-ini');
+            if (inpCampIni) inpCampIni.onchange = () => { campCfg.dataInicio = inpCampIni.value || ''; salvarEstado(); render(); };
+            const inpCampFim = document.getElementById('inp-camp-fim');
+            if (inpCampFim) inpCampFim.onchange = () => { campCfg.dataFim = inpCampFim.value || ''; salvarEstado(); render(); };
+            const btnCampLimpar = document.getElementById('btn-camp-limpar-part');
+            if (btnCampLimpar) btnCampLimpar.onclick = () => { campCfg.participantes = []; salvarEstado(); render(); };
+
+            document.querySelectorAll('.btn-camp-part').forEach(b => {
+              b.onclick = () => {
+                const k = b.dataset.campPart;
+                const set = new Set(campCfg.participantes || []);
+                if (set.has(k)) set.delete(k); else set.add(k);
+                campCfg.participantes = Array.from(set);
+                salvarEstado();
+                render();
+              };
+            });
+
+            document.querySelectorAll('.btn-rec-cfg-modo').forEach(b => {
+              b.onclick = () => {
+                recCfg.modo = b.dataset.recCfgModo;
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                render();
+              };
+            });
+            const inpVisIni = document.getElementById('inp-rec-vis-ini');
+            if (inpVisIni) inpVisIni.onchange = () => { recCfg.dataInicio = inpVisIni.value || ''; rec.updatedAt = Date.now(); salvarEstado(); render(); };
+            const inpVisFim = document.getElementById('inp-rec-vis-fim');
+            if (inpVisFim) inpVisFim.onchange = () => { recCfg.dataFim = inpVisFim.value || ''; rec.updatedAt = Date.now(); salvarEstado(); render(); };
+
+            const btnSalvarRec = document.getElementById('btn-salvar-rec-regras');
+            if (btnSalvarRec) {
+              btnSalvarRec.onclick = () => {
+                const pt = parseFloat(document.getElementById('inp-rec-pt-cont').value);
+                const teto = parseFloat(document.getElementById('inp-rec-teto').value);
+                const rv1 = parseInt(document.getElementById('inp-rec-req-v1').value, 10);
+                const rv2 = parseInt(document.getElementById('inp-rec-req-v2').value, 10);
+                if (!isNaN(pt) && pt > 0) recCfg.pontosPorConteudo = pt;
+                if (!isNaN(teto) && teto >= 0) recCfg.tetoSemPF = teto;
+                if (!isNaN(rv1) && rv1 >= 1 && rv1 <= 4) recCfg.reqV1 = rv1;
+                if (!isNaN(rv2) && rv2 >= 1 && rv2 <= 2) recCfg.reqV2V3 = rv2;
+                rec.dataFimConteudo = document.getElementById('inp-rec-cfg-dfim').value || '';
+                recCfg.descricaoFuncionamento = document.getElementById('inp-rec-desc').value.trim();
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                toast('Regras da Recuperação salvas!', 'sucesso');
+                render();
+              };
+            }
+
+            const btnRecPadrao = document.getElementById('btn-rec-part-padrao');
+            if (btnRecPadrao) {
+              btnRecPadrao.onclick = () => {
+                rec.participantes = null;
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                render();
+              };
+            }
+            const btnRecLimpar = document.getElementById('btn-rec-part-limpar');
+            if (btnRecLimpar) {
+              btnRecLimpar.onclick = () => {
+                rec.participantes = [];
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                render();
+              };
+            }
+
+            document.querySelectorAll('.btn-evt-turma').forEach(b => {
+              b.onclick = () => { session.cfgEvtTurma = b.dataset.evtTurma; render(); };
+            });
+            const inpEvtBusca = document.getElementById('inp-evt-busca');
+            if (inpEvtBusca) {
+              inpEvtBusca.oninput = () => {
+                session.cfgEvtBusca = inpEvtBusca.value;
+                const pos = inpEvtBusca.selectionStart;
+                render();
+                const ni = document.getElementById('inp-evt-busca');
+                if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch(_) {} }
+              };
+            }
+
+            document.querySelectorAll('.btn-rec-part').forEach(b => {
+              b.onclick = () => {
+                const k = b.dataset.recPart;
+                const cur = [...getRecParticipantes()];
+                const idx = cur.findIndex(x => `${x.turma}|${x.nome}` === k);
+                if (idx >= 0) {
+                  cur.splice(idx, 1);
+                } else {
+                  const base = REC_2026_ALUNOS.find(x => `${x.turma}|${x.nome}` === k);
+                  if (base) {
+                    cur.push({ ...base });
+                  } else {
+                    const [turma, ...rest] = k.split('|');
+                    cur.push({ turma, nome: rest.join('|'), faltam: 6.0, trilha: '○' });
+                  }
+                }
+                rec.participantes = cur;
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                render();
               };
             });
           }
