@@ -219,6 +219,22 @@
       transform: translate3d(0, 0, 0) scale(1.03);
       transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out;
     }
+
+    @keyframes spotlightPulse {
+      0%, 100% { box-shadow: 0 0 0 9999px rgba(4, 4, 10, 0.80), 0 0 0 3px rgba(255, 214, 0, 0.95), 0 0 28px rgba(255, 214, 0, 0.75); }
+      50% { box-shadow: 0 0 0 9999px rgba(4, 4, 10, 0.80), 0 0 0 6px rgba(255, 214, 0, 0.65), 0 0 42px rgba(255, 214, 0, 0.95); }
+    }
+    .spotlight-hole {
+      animation: spotlightPulse 1.9s ease-in-out infinite;
+    }
+    .prof-sidebar-drawer {
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+    }
+    body.theme-light #prof-sidebar {
+      background: rgba(255, 255, 255, 0.95) !important;
+      border-color: rgba(106, 27, 154, 0.22) !important;
+      color: #181622 !important;
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -229,7 +245,7 @@
     <div class="orb-gold"></div>
   </div>
 
-  <div id="app" class="relative z-10 flex-1 flex flex-col max-w-5xl w-full mx-auto pb-24"></div>
+  <div id="app" class="relative z-10 flex-1 flex flex-col max-w-6xl w-full mx-auto"></div>
 
   <!-- Toast -->
   <div id="toast-container" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-[90%] max-w-md flex flex-col gap-2"></div>
@@ -2128,7 +2144,8 @@
         historicoTurmaId: 'todas',
         abaAnterior: 'turma',
         subConfig: null,
-        fabMenuAberto: false
+        fabMenuAberto: false,
+        sidebarAberta: false
       };
       let fabAppearTimer = null;
       let fabFadeTimer = null;
@@ -2177,6 +2194,12 @@
 
       let _suprimirPopModalCount = 0;
       function fecharModal(fromPopState = false) {
+        if (typeof stopOmrCamera === 'function') stopOmrCamera();
+        const mc = document.getElementById('modal-content');
+        if (mc) {
+          mc.classList.remove('max-w-3xl');
+          mc.classList.add('max-w-md');
+        }
         const backdrop = document.getElementById('modal-backdrop');
         const estavaAberto = !backdrop.classList.contains('hidden');
         backdrop.classList.remove('is-open');
@@ -3581,9 +3604,13 @@
         const horarioAtivo = encontrarHorarioAtivoAgora();
         const bimestreAtual = encontrarBimestreAtual();
         const podeVoltar = (session.abaProfessor === 'turma' && !session.escolhendoTurma) || (session.abaProfessor === 'config' && session.subConfig !== null) || (session.abaProfessor !== 'turma' && session.abaProfessor !== 'config');
+        const appLogoSvg = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.8-5 1.7-5 3.5a2.5 2.5 0 0 0 5 0"/></svg>`;
         const header = `
           <header class="glass-header px-4 py-3 flex items-center justify-between sticky top-0 z-30">
             <div class="flex items-center gap-2">
+              <button id="btn-toggle-sidebar" title="${session.sidebarAberta ? 'Recolher menu' : 'Abrir menu'}" aria-label="Abrir ou recolher menu lateral" class="w-9 h-9 rounded-xl flex items-center justify-center glass-gold-btn shadow-md hover:scale-105 active:scale-95 transition shrink-0">
+                ${appLogoSvg}
+              </button>
               ${podeVoltar ? `<button id="btn-voltar-secao" title="Voltar" class="glass-pill w-9 h-9 rounded-xl flex items-center justify-center text-white hover:border-[#FFD600]/60 transition">${svgIcon('arrowLeft', 'w-4 h-4')}</button>` : ''}
               ${session.abaProfessor === 'turma' && session.escolhendoTurma
                 ? `<span class="font-extrabold text-sm text-white">Turmas</span>`
@@ -3616,38 +3643,108 @@
         if (session.abaProfessor === 'xadrez' && isXadrezVisivel()) conteudo = renderAbaXadrez();
         if (session.abaProfessor === 'recuperacao') conteudo = renderAbaRecuperacao();
 
-        const nav = `
-          <nav class="fixed bottom-0 left-0 right-0 glass-nav z-30">
-            <div class="max-w-5xl mx-auto flex justify-around py-2 px-1 text-[11px] font-semibold">
-              ${navBtn('config', 'settings', 'Config')}
-              ${navBtn('mercadinho', 'store', 'Loja')}
+        const sidebarNav = `
+          <div id="prof-sidebar-backdrop" class="fixed inset-0 bg-black/50 backdrop-blur-[1px] z-40 ${session.sidebarAberta ? 'md:hidden' : 'hidden'}"></div>
+          <aside id="prof-sidebar" class="prof-sidebar-drawer fixed top-0 left-0 bottom-0 z-50 w-64 bg-[#111118]/95 backdrop-blur-xl border-r border-white/10 flex flex-col p-3 shadow-2xl ${session.sidebarAberta ? 'translate-x-0 md:sticky md:top-0 md:h-screen md:z-20' : '-translate-x-full md:hidden'}">
+            <div class="flex items-center justify-between gap-2 px-2 py-2.5 mb-2 border-b border-white/10">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl glass-gold-btn flex items-center justify-center shrink-0">${appLogoSvg}</span>
+                <div class="leading-tight">
+                  <div class="text-xs font-extrabold text-white">Economia de Fichas</div>
+                  <div class="text-[10px] text-gray-400">Painel do Professor</div>
+                </div>
+              </div>
+              <button id="btn-fechar-sidebar" title="Recolher menu" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 text-base">&times;</button>
+            </div>
+            <nav class="flex-1 overflow-y-auto space-y-1">
               ${navBtn('turma', 'users', 'Turmas')}
+              ${navBtn('entregas', 'gift', 'Entregas', pendentesCount)}
+              ${navBtn('mercadinho', 'store', 'Loja')}
               ${navBtn('atestados', 'clipboardCheck', 'Atestados')}
               ${navBtn('recuperacao', 'award', 'Recuperação')}
               ${isXadrezVisivel() ? navBtn('xadrez', 'crown', 'Xadrez') : ''}
               ${navBtn('historico', 'history', 'Histórico')}
-              ${navBtn('entregas', 'gift', 'Entregas', pendentesCount)}
+              ${navBtn('config', 'settings', 'Config')}
+            </nav>
+            <div class="pt-2 mt-2 border-t border-white/10">
+              <button id="btn-rever-tour" class="w-full text-left px-3 py-2 rounded-xl text-[11px] font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition flex items-center gap-2">
+                <span>💡</span><span>Dica do menu</span>
+              </button>
             </div>
-          </nav>
+          </aside>
         `;
 
         const mostrarFab = ['turma', 'mercadinho', 'atestados'].includes(session.abaProfessor) || (session.abaProfessor === 'config' && session.subConfig !== 'app');
         const fabHtml = mostrarFab ? `
-          <div id="fab-speed-dial" class="fixed bottom-36 right-4 z-40 flex flex-col items-end gap-2 ${session.fabMenuAberto ? '' : 'hidden'}"></div>
-          <button id="btn-fab-adicionar" aria-label="Adicionar" style="will-change: opacity, transform; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);" class="fixed bottom-20 right-4 z-40 glass-gold-btn w-12 h-12 rounded-full shadow-2xl flex items-center justify-center text-2xl font-extrabold leading-none ${session.fabMenuAberto ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-90 pointer-events-none'}">
+          <div id="fab-speed-dial" class="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 ${session.fabMenuAberto ? '' : 'hidden'}"></div>
+          <button id="btn-fab-adicionar" aria-label="Adicionar" style="will-change: opacity, transform; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);" class="fixed bottom-6 right-4 z-40 glass-gold-btn w-12 h-12 rounded-full shadow-2xl flex items-center justify-center text-2xl font-extrabold leading-none ${session.fabMenuAberto ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-90 pointer-events-none'}">
             ${session.fabMenuAberto ? '&times;' : '+'}
           </button>
         ` : '';
-        return header + `<main class="flex-1 p-4">${conteudo}</main>` + fabHtml + nav;
+        return `<div class="flex flex-1 min-h-screen w-full">${sidebarNav}<div class="flex-1 flex flex-col min-w-0">${header}<main class="flex-1 p-4 pb-16">${conteudo}</main></div></div>` + fabHtml;
+      }
+
+
+      function maybeShowSidebarTour() {
+        try {
+          if (localStorage.getItem('econ_sidebar_tour_v1') === '1') return;
+        } catch (e) { return; }
+        const btn = document.getElementById('btn-toggle-sidebar');
+        if (!btn) return;
+        if (document.getElementById('sidebar-spotlight-tour')) return;
+
+        const rect = btn.getBoundingClientRect();
+        const pad = 8;
+        const size = Math.max(rect.width, rect.height) + pad * 2;
+        const left = rect.left + rect.width / 2 - size / 2;
+        const top = rect.top + rect.height / 2 - size / 2;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sidebar-spotlight-tour';
+        overlay.className = 'fixed inset-0 z-[70]';
+        overlay.innerHTML = `
+          <div id="tour-hole-click" title="Abrir menu lateral" style="position:fixed;left:${left}px;top:${top}px;width:${size}px;height:${size}px;border-radius:9999px;cursor:pointer;" class="spotlight-hole"></div>
+          <div style="position:fixed;left:${Math.max(12, left)}px;top:${top + size + 16}px;max-width:290px;" class="glass-card rounded-2xl p-4 border border-amber-400/50 shadow-2xl text-white">
+            <div style="position:absolute;top:-7px;left:${Math.max(18, size / 2 - 6)}px;width:12px;height:12px;transform:rotate(45deg);background:rgba(24,24,32,0.96);border-left:1px solid rgba(251,191,36,0.5);border-top:1px solid rgba(251,191,36,0.5);"></div>
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="text-base">✨</span>
+              <h4 class="font-extrabold text-sm text-amarelo">Menu lateral retrátil</h4>
+            </div>
+            <p class="text-xs text-gray-200 leading-relaxed mb-3">
+              Clique no <strong>símbolo do app</strong> aqui no canto superior esquerdo sempre que quiser abrir ou recolher as abas do menu lateral.
+            </p>
+            <div class="flex justify-end gap-2">
+              <button id="btn-tour-ok" class="px-3.5 py-1.5 rounded-xl bg-amarelo text-slate-950 font-extrabold text-xs shadow">Entendi</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(overlay);
+
+        const dismiss = (openSidebar = false) => {
+          try { localStorage.setItem('econ_sidebar_tour_v1', '1'); } catch (e) {}
+          overlay.remove();
+          if (openSidebar) {
+            session.sidebarAberta = true;
+            render();
+          }
+        };
+        document.getElementById('btn-tour-ok').onclick = () => dismiss(false);
+        document.getElementById('tour-hole-click').onclick = () => dismiss(true);
       }
 
       function navBtn(aba, icone, label, badge = 0) {
         const ativo = session.abaProfessor === aba;
         return `
-          <button data-aba="${aba}" class="btn-nav flex flex-col items-center px-1.5 sm:px-2.5 py-1 rounded-2xl relative transition ${ativo ? 'text-amarelo' : 'text-gray-400 hover:text-white'}">
-            <span class="mb-1">${svgIcon(icone, 'w-5 h-5')}</span>
-            <span>${label}</span>
-            ${badge > 0 ? `<span class="absolute -top-0.5 right-0.5 bg-red-600 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">${badge}</span>` : ''}
+          <button data-aba="${aba}" class="btn-nav w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+            ativo
+              ? 'bg-amber-400/15 text-amarelo border border-amber-400/40'
+              : 'text-gray-300 hover:text-white hover:bg-white/10 border border-transparent'
+          }">
+            <span class="flex items-center gap-2.5">
+              ${svgIcon(icone, 'w-4 h-4 shrink-0')}
+              <span>${label}</span>
+            </span>
+            ${badge > 0 ? `<span class="bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">${badge}</span>` : ''}
           </button>
         `;
       }
@@ -3988,10 +4085,17 @@
 
       function garantirEstadoRecuperacao() {
         if (!db.recuperacao2026 || typeof db.recuperacao2026 !== 'object') {
-          db.recuperacao2026 = { scores: {}, metas: {}, updatedAt: 0 };
+          db.recuperacao2026 = { scores: {}, metas: {}, gabaritos: {}, updatedAt: 0 };
         }
         if (!db.recuperacao2026.scores) db.recuperacao2026.scores = {};
         if (!db.recuperacao2026.metas) db.recuperacao2026.metas = {};
+        if (!db.recuperacao2026.gabaritos || typeof db.recuperacao2026.gabaritos !== 'object') {
+          db.recuperacao2026.gabaritos = {};
+        }
+        const g = db.recuperacao2026.gabaritos;
+        if (!Array.isArray(g.V1) || g.V1.length !== 40) g.V1 = Array(40).fill(null);
+        if (!Array.isArray(g.V2) || g.V2.length !== 20) g.V2 = Array(20).fill(null);
+        if (!Array.isArray(g.V3) || g.V3.length !== 20) g.V3 = Array(20).fill(null);
         return db.recuperacao2026;
       }
 
@@ -4040,7 +4144,15 @@
                   <h2 class="font-extrabold text-base text-white">Recuperação 2026 · Flashcards &amp; Checkpoints</h2>
                   <p class="text-[11px] text-gray-400">Cada conteúdo concluído na recuperação vale <strong class="text-amber-300">1,2 pt</strong> (independente do ano letivo).</p>
                 </div>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">${enriched.length} estudantes</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btn-rec-gabaritos" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition flex items-center gap-1.5">
+                    <span>📋</span><span>Gabaritos da Prova</span>
+                  </button>
+                  <button id="btn-rec-omr" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition flex items-center gap-1.5">
+                    <span>📷</span><span>Ler Cartão-Resposta</span>
+                  </button>
+                  <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">${enriched.length} estudantes</span>
+                </div>
               </div>
 
               <div class="grid grid-cols-3 gap-2 text-center mb-3">
@@ -4131,6 +4243,938 @@
           </div>
         `;
       }
+
+      // =========================================================================
+      // OMR - LEITOR DE CARTÃO-RESPOSTA & GABARITOS DA RECUPERAÇÃO
+      // =========================================================================
+      const OMR_ALT_LABELS = ['I', 'II', 'III', 'IV'];
+      const OMR_CFG_KEY = 'omr_rec_2026_cfg_v1';
+      let omrStream = null;
+      let omrState = null;
+
+      function getOmrGridConfig() {
+        const def = {
+          threshold: 0.36,
+          col1X: 118,
+          col2X: 378,
+          bubbleStepX: 46,
+          startY40: 156,
+          rowStepY40: 31.5,
+          startY20: 196,
+          rowStepY20: 54,
+          bubbleR: 12,
+          cal1X: 494,
+          cal2X: 532,
+          calY: 812
+        };
+        try {
+          const raw = localStorage.getItem(OMR_CFG_KEY);
+          if (raw) return { ...def, ...JSON.parse(raw) };
+        } catch (e) {}
+        return def;
+      }
+
+      function saveOmrGridConfig(cfg) {
+        try { localStorage.setItem(OMR_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+      }
+
+      function getRecItemsMeta(versao) {
+        const letras = versao === 'V1' ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
+        const items = [];
+        REC_2026_CONTEUDOS.forEach((c, cIdx) => {
+          letras.forEach((lt, lIdx) => {
+            items.push({
+              idx: items.length,
+              label: `${cIdx + 1}.${lt}`,
+              contentKey: c.key,
+              contentNum: c.num,
+              contentLabel: c.label,
+              cIdx,
+              lIdx
+            });
+          });
+        });
+        return items;
+      }
+
+      function stopOmrCamera() {
+        if (omrStream) {
+          try { omrStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          omrStream = null;
+        }
+      }
+
+      function abrirModalGabaritos(versaoInicial = 'V1') {
+        const mc = document.getElementById('modal-content');
+        if (mc) { mc.classList.remove('max-w-md'); mc.classList.add('max-w-3xl'); }
+        let versaoAtual = versaoInicial;
+
+        function renderGabaritoModal() {
+          const rec = garantirEstadoRecuperacao();
+          const items = getRecItemsMeta(versaoAtual);
+          const gab = rec.gabaritos[versaoAtual] || [];
+          const preenchidos = gab.filter(x => x !== null && x !== undefined).length;
+
+          const grupos = REC_2026_CONTEUDOS.map((c, cIdx) => {
+            const sub = items.filter(it => it.cIdx === cIdx);
+            return `
+              <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+                <div class="text-xs font-extrabold text-amber-300 mb-2">${c.num}. ${escapeHtml(c.label)}</div>
+                <div class="space-y-1.5">
+                  ${sub.map(it => {
+                    const val = gab[it.idx];
+                    return `
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-gray-200 w-9">${it.label}</span>
+                        <div class="flex gap-1 flex-1 justify-end">
+                          ${OMR_ALT_LABELS.map((lbl, aIdx) => `
+                            <button data-gab-idx="${it.idx}" data-gab-alt="${aIdx}" class="btn-gab-opt px-2.5 py-1 rounded-lg text-xs font-extrabold border transition ${
+                              val === aIdx
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                                : 'bg-black/30 text-gray-300 border-white/15 hover:bg-white/10'
+                            }">${lbl}</button>
+                          `).join('')}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          abrirModal(`
+            <div class="space-y-3 text-white">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-extrabold text-base">Gabaritos da Prova (OMR)</h3>
+                  <p class="text-[11px] text-gray-400">Preenchidos nesta versão: <strong class="text-emerald-300">${preenchidos} / ${items.length}</strong></p>
+                </div>
+                <button id="btn-gab-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                ${[
+                  ['V1', 'Versão 1 (40 itens · ■□)'],
+                  ['V2', 'Versão 2 (20 itens · □■)'],
+                  ['V3', 'Versão 3 (20 itens · ■■)']
+                ].map(([vk, vlbl]) => `
+                  <button data-gab-ver="${vk}" class="btn-gab-ver px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    versaoAtual === vk ? 'bg-amarelo text-slate-950' : 'bg-white/10 text-gray-200 hover:bg-white/15'
+                  }">${vlbl}</button>
+                `).join('')}
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[54vh] overflow-y-auto pr-1">
+                ${grupos}
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <button id="btn-gab-limpar" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold">Limpar ${versaoAtual}</button>
+                <button id="btn-gab-salvar" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">Salvar e Fechar</button>
+              </div>
+            </div>
+          `);
+
+          document.getElementById('btn-gab-fechar').onclick = () => fecharModal();
+          document.getElementById('btn-gab-salvar').onclick = () => {
+            garantirEstadoRecuperacao().updatedAt = Date.now();
+            salvarEstado();
+            toast(`Gabarito ${versaoAtual} salvo!`, 'sucesso');
+            fecharModal();
+          };
+          document.getElementById('btn-gab-limpar').onclick = () => {
+            const rec2 = garantirEstadoRecuperacao();
+            rec2.gabaritos[versaoAtual] = Array(items.length).fill(null);
+            rec2.updatedAt = Date.now();
+            salvarEstado();
+            renderGabaritoModal();
+          };
+          document.querySelectorAll('.btn-gab-ver').forEach(b => {
+            b.onclick = () => { versaoAtual = b.dataset.gabVer; renderGabaritoModal(); };
+          });
+          document.querySelectorAll('.btn-gab-opt').forEach(b => {
+            b.onclick = () => {
+              const rec2 = garantirEstadoRecuperacao();
+              const idx = Number(b.dataset.gabIdx);
+              const alt = Number(b.dataset.gabAlt);
+              rec2.gabaritos[versaoAtual][idx] = rec2.gabaritos[versaoAtual][idx] === alt ? null : alt;
+              rec2.updatedAt = Date.now();
+              salvarEstadoLocalOnly();
+              renderGabaritoModal();
+            };
+          });
+        }
+
+        renderGabaritoModal();
+      }
+
+      // --- Pure JS Linear Algebra (8x8 Homography) & Image Processing ---
+      function solveLinearSystem(A, b) {
+        const n = b.length;
+        const M = A.map((row, i) => [...row, b[i]]);
+        for (let col = 0; col < n; col++) {
+          let maxRow = col;
+          for (let r = col + 1; r < n; r++) {
+            if (Math.abs(M[r][col]) > Math.abs(M[maxRow][col])) maxRow = r;
+          }
+          [M[col], M[maxRow]] = [M[maxRow], M[col]];
+          const piv = M[col][col];
+          if (Math.abs(piv) < 1e-10) return null;
+          for (let j = col; j <= n; j++) M[col][j] /= piv;
+          for (let r = 0; r < n; r++) {
+            if (r === col) continue;
+            const factor = M[r][col];
+            for (let j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+          }
+        }
+        return M.map(row => row[n]);
+      }
+
+      function computeHomography(srcPts, dstPts) {
+        // Maps dst (u, v) -> src (x, y) for inverse warping
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const u = dstPts[i].x, v = dstPts[i].y;
+          const x = srcPts[i].x, y = srcPts[i].y;
+          A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]);
+          b.push(x);
+          A.push([0, 0, 0, u, v, 1, -u * y, -v * y]);
+          b.push(y);
+        }
+        const h = solveLinearSystem(A, b);
+        if (!h) return null;
+        return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+      }
+
+      function detectFourCorners(gray, w, h) {
+        // Search 4 outer corner zones for the darkest compact square fiducial
+        const zones = [
+          { name: 'tl', x0: 0.02 * w, x1: 0.36 * w, y0: 0.02 * h, y1: 0.32 * h, biasX: 1, biasY: 1 },
+          { name: 'tr', x0: 0.64 * w, x1: 0.98 * w, y0: 0.02 * h, y1: 0.32 * h, biasX: -1, biasY: 1 },
+          { name: 'bl', x0: 0.02 * w, x1: 0.36 * w, y0: 0.68 * h, y1: 0.98 * h, biasX: 1, biasY: -1 },
+          { name: 'br', x0: 0.64 * w, x1: 0.98 * w, y0: 0.68 * h, y1: 0.98 * h, biasX: -1, biasY: -1 }
+        ];
+        const win = Math.max(8, Math.round(Math.min(w, h) * 0.028));
+        const half = Math.floor(win / 2);
+        const step = Math.max(2, Math.floor(win / 3));
+
+        return zones.map(z => {
+          let bestScore = -1e9;
+          let bestX = (z.x0 + z.x1) / 2;
+          let bestY = (z.y0 + z.y1) / 2;
+
+          for (let cy = Math.floor(z.y0) + half; cy <= Math.floor(z.y1) - half; cy += step) {
+            for (let cx = Math.floor(z.x0) + half; cx <= Math.floor(z.x1) - half; cx += step) {
+              let innerSum = 0, innerCnt = 0;
+              for (let dy = -half; dy <= half; dy += 2) {
+                for (let dx = -half; dx <= half; dx += 2) {
+                  innerSum += gray[(cy + dy) * w + (cx + dx)];
+                  innerCnt++;
+                }
+              }
+              const innerMean = innerSum / innerCnt;
+              // Contrast against surrounding ring
+              const ringR = Math.round(win * 1.15);
+              let ringSum = 0, ringCnt = 0;
+              for (let a = 0; a < 8; a++) {
+                const ang = (a * Math.PI) / 4;
+                const rx = Math.min(w - 1, Math.max(0, Math.round(cx + Math.cos(ang) * ringR)));
+                const ry = Math.min(h - 1, Math.max(0, Math.round(cy + Math.sin(ang) * ringR)));
+                ringSum += gray[ry * w + rx];
+                ringCnt++;
+              }
+              const ringMean = ringSum / ringCnt;
+              const contrast = ringMean - innerMean;
+              const score = contrast - innerMean * 0.35;
+              if (score > bestScore) {
+                bestScore = score;
+                bestX = cx;
+                bestY = cy;
+              }
+            }
+          }
+          // Refine centroid in 2*win box around best point
+          let sumX = 0, sumY = 0, cnt = 0;
+          const refR = Math.round(win * 0.9);
+          let minVal = 255, maxVal = 0;
+          for (let dy = -refR; dy <= refR; dy++) {
+            const yy = Math.min(h - 1, Math.max(0, bestY + dy));
+            for (let dx = -refR; dx <= refR; dx++) {
+              const xx = Math.min(w - 1, Math.max(0, bestX + dx));
+              const v = gray[yy * w + xx];
+              if (v < minVal) minVal = v;
+              if (v > maxVal) maxVal = v;
+            }
+          }
+          const cut = minVal + (maxVal - minVal) * 0.38;
+          for (let dy = -refR; dy <= refR; dy++) {
+            const yy = Math.min(h - 1, Math.max(0, bestY + dy));
+            for (let dx = -refR; dx <= refR; dx++) {
+              const xx = Math.min(w - 1, Math.max(0, bestX + dx));
+              if (gray[yy * w + xx] <= cut) {
+                sumX += xx;
+                sumY += yy;
+                cnt++;
+              }
+            }
+          }
+          return cnt > 10 ? { x: sumX / cnt, y: sumY / cnt } : { x: bestX, y: bestY };
+        });
+      }
+
+      function warpCardToCanvas(srcImgData, corners, dstW = 600, dstH = 840) {
+        const dstPts = [
+          { x: 28, y: 28 },
+          { x: dstW - 28, y: 28 },
+          { x: 28, y: dstH - 28 },
+          { x: dstW - 28, y: dstH - 28 }
+        ];
+        const H = computeHomography(corners, dstPts);
+        const out = new ImageData(dstW, dstH);
+        if (!H) return out;
+        const sw = srcImgData.width, sh = srcImgData.height;
+        const sdata = srcImgData.data, ddata = out.data;
+
+        for (let v = 0; v < dstH; v++) {
+          for (let u = 0; u < dstW; u++) {
+            const denom = H[6] * u + H[7] * v + H[8];
+            const sx = (H[0] * u + H[1] * v + H[2]) / denom;
+            const sy = (H[3] * u + H[4] * v + H[5]) / denom;
+            const dIdx = (v * dstW + u) * 4;
+            if (sx >= 0 && sx < sw - 1 && sy >= 0 && sy < sh - 1) {
+              const x0 = sx | 0, y0 = sy | 0;
+              const fx = sx - x0, fy = sy - y0;
+              const i00 = (y0 * sw + x0) * 4;
+              const i10 = i00 + 4;
+              const i01 = i00 + sw * 4;
+              const i11 = i01 + 4;
+              const w00 = (1 - fx) * (1 - fy);
+              const w10 = fx * (1 - fy);
+              const w01 = (1 - fx) * fy;
+              const w11 = fx * fy;
+              ddata[dIdx]     = sdata[i00] * w00 + sdata[i10] * w10 + sdata[i01] * w01 + sdata[i11] * w11;
+              ddata[dIdx + 1] = sdata[i00 + 1] * w00 + sdata[i10 + 1] * w10 + sdata[i01 + 1] * w01 + sdata[i11 + 1] * w11;
+              ddata[dIdx + 2] = sdata[i00 + 2] * w00 + sdata[i10 + 2] * w10 + sdata[i01 + 2] * w01 + sdata[i11 + 2] * w11;
+              ddata[dIdx + 3] = 255;
+            } else {
+              ddata[dIdx] = 255; ddata[dIdx + 1] = 255; ddata[dIdx + 2] = 255; ddata[dIdx + 3] = 255;
+            }
+          }
+        }
+        return out;
+      }
+
+      function samplePatchMean(imgData, cx, cy, rx, ry) {
+        const w = imgData.width, h = imgData.height, d = imgData.data;
+        let sum = 0, cnt = 0;
+        const x0 = Math.max(0, Math.round(cx - rx)), x1 = Math.min(w - 1, Math.round(cx + rx));
+        const y0 = Math.max(0, Math.round(cy - ry)), y1 = Math.min(h - 1, Math.round(cy + ry));
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const idx = (y * w + x) * 4;
+            sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+            cnt++;
+          }
+        }
+        return cnt ? sum / cnt : 255;
+      }
+
+      function sampleCircleMean(imgData, cx, cy, r) {
+        const w = imgData.width, h = imgData.height, d = imgData.data;
+        let sum = 0, cnt = 0;
+        const r2 = r * r;
+        const x0 = Math.max(0, Math.round(cx - r)), x1 = Math.min(w - 1, Math.round(cx + r));
+        const y0 = Math.max(0, Math.round(cy - r)), y1 = Math.min(h - 1, Math.round(cy + r));
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2) {
+              const idx = (y * w + x) * 4;
+              sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+              cnt++;
+            }
+          }
+        }
+        return cnt ? sum / cnt : 255;
+      }
+
+      function analyzeWarpedCard(warpedImgData, cfg, forcedVersao = null) {
+        // 1. Calibration references from the 4 solid black fiducials & paper margin
+        const blackRef = (
+          samplePatchMean(warpedImgData, 28, 28, 6, 6) +
+          samplePatchMean(warpedImgData, 572, 28, 6, 6) +
+          samplePatchMean(warpedImgData, 28, 812, 6, 6) +
+          samplePatchMean(warpedImgData, 572, 812, 6, 6)
+        ) / 4;
+
+        const whiteRef = Math.max(
+          blackRef + 40,
+          (
+            samplePatchMean(warpedImgData, 300, 75, 25, 10) +
+            samplePatchMean(warpedImgData, 300, 812, 25, 10)
+          ) / 2
+        );
+
+        const normDark = (val) => Math.max(0, Math.min(1.2, (whiteRef - val) / Math.max(25, whiteRef - blackRef)));
+
+        // 2. Blind Version Detection via 2 bottom-right optical squares
+        const sq1Dark = normDark(samplePatchMean(warpedImgData, cfg.cal1X, cfg.calY, 8, 8)) > 0.42;
+        const sq2Dark = normDark(samplePatchMean(warpedImgData, cfg.cal2X, cfg.calY, 8, 8)) > 0.42;
+
+        let detectedVersao = 'V1';
+        if (sq1Dark && !sq2Dark) detectedVersao = 'V1';
+        else if (!sq1Dark && sq2Dark) detectedVersao = 'V2';
+        else if (sq1Dark && sq2Dark) detectedVersao = 'V3';
+        else detectedVersao = 'V2';
+
+        const versao = forcedVersao || detectedVersao;
+        const items = getRecItemsMeta(versao);
+        const rowsPerCol = versao === 'V1' ? 20 : 10;
+        const startY = versao === 'V1' ? cfg.startY40 : cfg.startY20;
+        const stepY = versao === 'V1' ? cfg.rowStepY40 : cfg.rowStepY20;
+
+        const bubbles = [];
+        const answers = items.map((it, idx) => {
+          const col = idx < rowsPerCol ? 0 : 1;
+          const row = idx < rowsPerCol ? idx : idx - rowsPerCol;
+          const baseX = col === 0 ? cfg.col1X : cfg.col2X;
+          const cy = startY + row * stepY;
+
+          const scores = OMR_ALT_LABELS.map((_, aIdx) => {
+            const cx = baseX + aIdx * cfg.bubbleStepX;
+            const lum = sampleCircleMean(warpedImgData, cx, cy, cfg.bubbleR * 0.72);
+            return normDark(lum);
+          });
+
+          bubbles.push({ baseX, cy, scores });
+
+          const marked = [];
+          scores.forEach((sc, aIdx) => {
+            if (sc >= cfg.threshold) marked.push(aIdx);
+          });
+
+          if (marked.length === 1) return marked[0];
+          if (marked.length >= 2) return 'DUPLA';
+          return null;
+        });
+
+        return { versao, detectedVersao, sq1Dark, sq2Dark, answers, bubbles, items };
+      }
+
+      function abrirModalOMR() {
+        const mc = document.getElementById('modal-content');
+        if (mc) { mc.classList.remove('max-w-md'); mc.classList.add('max-w-3xl'); }
+        omrState = {
+          step: 'capture', // 'capture' | 'corners' | 'verify'
+          srcCanvas: null,
+          srcImgData: null,
+          corners: null,
+          warpedImgData: null,
+          versao: 'V1',
+          detectedVersao: 'V1',
+          sq1Dark: true,
+          sq2Dark: false,
+          answers: [],
+          bubbles: [],
+          items: [],
+          checkedContents: {},
+          selectedStudentKey: `${REC_2026_ALUNOS[0].turma}|${REC_2026_ALUNOS[0].nome}`,
+          showCalib: false
+        };
+
+        function recomputeConcludedContents() {
+          const rec = garantirEstadoRecuperacao();
+          const gab = rec.gabaritos[omrState.versao] || [];
+          const reqPerContent = omrState.versao === 'V1' ? 3 : 2;
+          const map = {};
+          REC_2026_CONTEUDOS.forEach(c => {
+            const sub = omrState.items.filter(it => it.contentKey === c.key);
+            let hits = 0;
+            sub.forEach(it => {
+              if (typeof omrState.answers[it.idx] === 'number' && gab[it.idx] !== null && omrState.answers[it.idx] === gab[it.idx]) {
+                hits++;
+              }
+            });
+            map[c.key] = hits >= reqPerContent;
+          });
+          omrState.checkedContents = map;
+        }
+
+        function processFromCorners(forcedVersao = null) {
+          const cfg = getOmrGridConfig();
+          const warped = warpCardToCanvas(omrState.srcImgData, omrState.corners, 600, 840);
+          const res = analyzeWarpedCard(warped, cfg, forcedVersao);
+          omrState.warpedImgData = warped;
+          omrState.versao = res.versao;
+          omrState.detectedVersao = res.detectedVersao;
+          omrState.sq1Dark = res.sq1Dark;
+          omrState.sq2Dark = res.sq2Dark;
+          omrState.answers = res.answers;
+          omrState.bubbles = res.bubbles;
+          omrState.items = res.items;
+          recomputeConcludedContents();
+          omrState.step = 'verify';
+          renderOmrModal();
+        }
+
+        function loadSourceImage(imgOrVideo, width, height) {
+          stopOmrCamera();
+          const maxW = 900;
+          const scale = Math.min(1, maxW / width);
+          const sw = Math.round(width * scale);
+          const sh = Math.round(height * scale);
+          const c = document.createElement('canvas');
+          c.width = sw;
+          c.height = sh;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(imgOrVideo, 0, 0, sw, sh);
+          const imgData = ctx.getImageData(0, 0, sw, sh);
+          const gray = new Uint8Array(sw * sh);
+          const d = imgData.data;
+          for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+            gray[j] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+          }
+          omrState.srcCanvas = c;
+          omrState.srcImgData = imgData;
+          omrState.corners = detectFourCorners(gray, sw, sh);
+          processFromCorners(null);
+        }
+
+        function drawVerifyCanvas() {
+          const canvas = document.getElementById('omr-verify-canvas');
+          if (!canvas || !omrState.warpedImgData) return;
+          const ctx = canvas.getContext('2d');
+          ctx.putImageData(omrState.warpedImgData, 0, 0);
+          const cfg = getOmrGridConfig();
+          const rec = garantirEstadoRecuperacao();
+          const gab = rec.gabaritos[omrState.versao] || [];
+
+          // Draw calibration squares indicator
+          [
+            { x: cfg.cal1X, y: cfg.calY, dark: omrState.sq1Dark },
+            { x: cfg.cal2X, y: cfg.calY, dark: omrState.sq2Dark }
+          ].forEach(sq => {
+            ctx.strokeStyle = sq.dark ? '#10b981' : '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(sq.x - 10, sq.y - 10, 20, 20);
+          });
+
+          // Draw bubble overlays
+          omrState.items.forEach((it, idx) => {
+            const b = omrState.bubbles[idx];
+            if (!b) return;
+            const ans = omrState.answers[idx];
+            const key = gab[idx];
+            const isCorrect = typeof ans === 'number' && key !== null && ans === key;
+            const isNull = ans === null || ans === 'DUPLA';
+
+            OMR_ALT_LABELS.forEach((_, aIdx) => {
+              const cx = b.baseX + aIdx * cfg.bubbleStepX;
+              const cy = b.cy;
+              ctx.beginPath();
+              ctx.arc(cx, cy, cfg.bubbleR, 0, Math.PI * 2);
+
+              if (ans === aIdx) {
+                ctx.strokeStyle = key === null ? '#38bdf8' : (isCorrect ? '#10b981' : '#ef4444');
+                ctx.lineWidth = 3.2;
+                ctx.stroke();
+              } else if (isNull) {
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+              } else if (key === aIdx && !isCorrect) {
+                // Show expected answer lightly
+                ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+                ctx.setLineDash([3, 3]);
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+              } else {
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+              }
+            });
+          });
+        }
+
+        function drawCornersCanvas() {
+          const canvas = document.getElementById('omr-corners-canvas');
+          if (!canvas || !omrState.srcCanvas) return;
+          canvas.width = omrState.srcCanvas.width;
+          canvas.height = omrState.srcCanvas.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(omrState.srcCanvas, 0, 0);
+
+          const pts = omrState.corners;
+          // Draw quad
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.lineTo(pts[3].x, pts[3].y);
+          ctx.lineTo(pts[2].x, pts[2].y);
+          ctx.closePath();
+          ctx.stroke();
+
+          const labels = ['SE', 'SD', 'IE', 'ID'];
+          pts.forEach((pt, idx) => {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+            ctx.fill();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labels[idx], pt.x, pt.y);
+          });
+        }
+
+        function renderOmrModal() {
+          if (omrState.step === 'capture') {
+            abrirModal(`
+              <div class="space-y-3 text-white">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-extrabold text-base">Leitor de Cartão-Resposta (OMR)</h3>
+                    <p class="text-[11px] text-gray-400">Alinhe os 4 quadrados pretos dos cantos dentro da moldura ou envie uma foto.</p>
+                  </div>
+                  <button id="btn-omr-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
+                </div>
+
+                <div class="relative rounded-2xl overflow-hidden bg-black aspect-[3/4] max-h-[55vh] mx-auto flex items-center justify-center border border-white/15">
+                  <video id="omr-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                  <!-- Guia de alinhamento dos 4 cantos -->
+                  <div class="pointer-events-none absolute inset-4 border-2 border-dashed border-emerald-400/70 rounded-xl">
+                    <div class="absolute -top-1 -left-1 w-6 h-6 border-t-4 border-l-4 border-emerald-400 rounded-tl"></div>
+                    <div class="absolute -top-1 -right-1 w-6 h-6 border-t-4 border-r-4 border-emerald-400 rounded-tr"></div>
+                    <div class="absolute -bottom-1 -left-1 w-6 h-6 border-b-4 border-l-4 border-emerald-400 rounded-bl"></div>
+                    <div class="absolute -bottom-1 -right-1 w-6 h-6 border-b-4 border-r-4 border-emerald-400 rounded-br"></div>
+                    <div class="absolute bottom-2 right-8 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">■ □ Versão</div>
+                  </div>
+                  <div id="omr-cam-status" class="hidden absolute inset-0 flex items-center justify-center bg-black/80 text-xs text-amber-300 p-4 text-center"></div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 justify-center">
+                  <button id="btn-omr-capturar" class="flex-1 min-w-[160px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20">
+                    📸 Capturar Cartão
+                  </button>
+                  <label class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                    <span>🖼️ Escolher Foto</span>
+                    <input id="inp-omr-file" type="file" accept="image/*" class="hidden" />
+                  </label>
+                </div>
+              </div>
+            `);
+
+            document.getElementById('btn-omr-fechar').onclick = () => fecharModal();
+
+            const video = document.getElementById('omr-video');
+            const camStatus = document.getElementById('omr-cam-status');
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+              navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1920 } },
+                audio: false
+              }).then(stream => {
+                omrStream = stream;
+                video.srcObject = stream;
+              }).catch(() => {
+                if (camStatus) {
+                  camStatus.classList.remove('hidden');
+                  camStatus.textContent = 'Câmera indisponível neste navegador/permissão. Use "Escolher Foto" para enviar da galeria.';
+                }
+              });
+            } else if (camStatus) {
+              camStatus.classList.remove('hidden');
+              camStatus.textContent = 'Câmera não suportada. Use "Escolher Foto" para enviar da galeria.';
+            }
+
+            document.getElementById('btn-omr-capturar').onclick = () => {
+              if (!video || !video.videoWidth) {
+                toast('Aguarde a câmera iniciar ou escolha uma foto.', 'erro');
+                return;
+              }
+              loadSourceImage(video, video.videoWidth, video.videoHeight);
+            };
+
+            document.getElementById('inp-omr-file').onchange = (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const img = new Image();
+              img.onload = () => {
+                loadSourceImage(img, img.naturalWidth, img.naturalHeight);
+                URL.revokeObjectURL(img.src);
+              };
+              img.src = URL.createObjectURL(file);
+            };
+            return;
+          }
+
+          if (omrState.step === 'corners') {
+            abrirModal(`
+              <div class="space-y-3 text-white">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-extrabold text-base">Ajustar 4 Cantos (Marcadores)</h3>
+                    <p class="text-[11px] text-gray-400">Arraste os círculos SE, SD, IE, ID para o centro dos 4 quadrados pretos.</p>
+                  </div>
+                  <button id="btn-omr-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
+                </div>
+
+                <div class="rounded-2xl overflow-hidden bg-black/50 border border-white/15 flex justify-center">
+                  <canvas id="omr-corners-canvas" class="max-h-[58vh] w-auto touch-none cursor-crosshair"></canvas>
+                </div>
+
+                <div class="flex flex-wrap gap-2 justify-between">
+                  <button id="btn-omr-voltar-cam" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Nova Foto</button>
+                  <button id="btn-omr-processar-cantos" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">Processar Cartão ✓</button>
+                </div>
+              </div>
+            `);
+            drawCornersCanvas();
+            document.getElementById('btn-omr-fechar').onclick = () => fecharModal();
+            document.getElementById('btn-omr-voltar-cam').onclick = () => { omrState.step = 'capture'; renderOmrModal(); };
+            document.getElementById('btn-omr-processar-cantos').onclick = () => processFromCorners(null);
+
+            const canvas = document.getElementById('omr-corners-canvas');
+            let dragIdx = -1;
+            const getPos = (ev) => {
+              const rect = canvas.getBoundingClientRect();
+              const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+              const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+              return {
+                x: (clientX - rect.left) * (canvas.width / rect.width),
+                y: (clientY - rect.top) * (canvas.height / rect.height)
+              };
+            };
+            const onDown = (ev) => {
+              const p = getPos(ev);
+              let best = -1, bestD = 50 * (canvas.width / 350);
+              omrState.corners.forEach((c, i) => {
+                const d = Math.hypot(c.x - p.x, c.y - p.y);
+                if (d < bestD) { bestD = d; best = i; }
+              });
+              dragIdx = best;
+            };
+            const onMove = (ev) => {
+              if (dragIdx < 0) return;
+              ev.preventDefault();
+              const p = getPos(ev);
+              omrState.corners[dragIdx] = {
+                x: Math.max(0, Math.min(canvas.width, p.x)),
+                y: Math.max(0, Math.min(canvas.height, p.y))
+              };
+              drawCornersCanvas();
+            };
+            const onUp = () => { dragIdx = -1; };
+            canvas.addEventListener('mousedown', onDown);
+            canvas.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            canvas.addEventListener('touchstart', onDown, { passive: false });
+            canvas.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('touchend', onUp);
+            return;
+          }
+
+          // Step: 'verify'
+          const rec = garantirEstadoRecuperacao();
+          const gab = rec.gabaritos[omrState.versao] || [];
+          const cfg = getOmrGridConfig();
+          let acertos = 0, erros = 0, nulas = 0;
+          omrState.items.forEach((it, idx) => {
+            const ans = omrState.answers[idx];
+            const key = gab[idx];
+            if (ans === null || ans === 'DUPLA') nulas++;
+            else if (key !== null && ans === key) acertos++;
+            else if (key !== null) erros++;
+          });
+          const gabPreenchido = gab.some(x => x !== null);
+          const calPattern = `${omrState.sq1Dark ? '■' : '□'}${omrState.sq2Dark ? '■' : '□'}`;
+
+          abrirModal(`
+            <div class="space-y-3 text-white">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-extrabold text-base">Conferência Visual · <span class="text-emerald-300">${omrState.versao}</span> <span class="text-xs font-normal text-gray-400">(${calPattern})</span></h3>
+                  <p class="text-[11px] text-gray-400">
+                    ${gabPreenchido
+                      ? `<strong class="text-emerald-300">${acertos} acertos</strong> · <strong class="text-rose-300">${erros} erros</strong> · <strong class="text-amber-300">${nulas} nulas/branco</strong> (de ${omrState.items.length})`
+                      : `<span class="text-amber-300">Gabarito ${omrState.versao} ainda vazio — cadastre em "Gabaritos da Prova".</span>`}
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button id="btn-omr-ajustar-cantos" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Ajustar Cantos</button>
+                  <button id="btn-omr-calib-toggle" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Calibrar Grade</button>
+                  <button id="btn-omr-nova-foto" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Nova Foto</button>
+                  <button id="btn-omr-fechar" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Fechar</button>
+                </div>
+              </div>
+
+              ${omrState.showCalib ? `
+                <div class="rounded-2xl bg-black/40 border border-amber-400/30 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  <label class="flex flex-col gap-1">Limiar escuro (${cfg.threshold.toFixed(2)})
+                    <input type="range" min="0.20" max="0.65" step="0.02" value="${cfg.threshold}" data-cfg-key="threshold" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                  <label class="flex flex-col gap-1">Coluna 1 X (${cfg.col1X})
+                    <input type="range" min="60" max="200" step="2" value="${cfg.col1X}" data-cfg-key="col1X" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                  <label class="flex flex-col gap-1">Coluna 2 X (${cfg.col2X})
+                    <input type="range" min="300" max="460" step="2" value="${cfg.col2X}" data-cfg-key="col2X" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                  <label class="flex flex-col gap-1">Passo bolha X (${cfg.bubbleStepX})
+                    <input type="range" min="30" max="64" step="1" value="${cfg.bubbleStepX}" data-cfg-key="bubbleStepX" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                  <label class="flex flex-col gap-1">Início Y (${omrState.versao === 'V1' ? cfg.startY40 : cfg.startY20})
+                    <input type="range" min="90" max="280" step="2" value="${omrState.versao === 'V1' ? cfg.startY40 : cfg.startY20}" data-cfg-key="${omrState.versao === 'V1' ? 'startY40' : 'startY20'}" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                  <label class="flex flex-col gap-1">Passo linha Y (${omrState.versao === 'V1' ? cfg.rowStepY40 : cfg.rowStepY20})
+                    <input type="range" min="22" max="68" step="0.5" value="${omrState.versao === 'V1' ? cfg.rowStepY40 : cfg.rowStepY20}" data-cfg-key="${omrState.versao === 'V1' ? 'rowStepY40' : 'rowStepY20'}" class="inp-omr-cfg accent-amber-400" />
+                  </label>
+                </div>
+              ` : ''}
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-gray-400 mr-1">Versão:</span>
+                ${['V1', 'V2', 'V3'].map(vk => `
+                  <button data-omr-ver="${vk}" class="btn-omr-ver px-2.5 py-1 rounded-lg text-xs font-bold ${omrState.versao === vk ? 'bg-amarelo text-slate-950' : 'bg-white/10 text-gray-300'}">${vk}</button>
+                `).join('')}
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="rounded-2xl bg-black/50 border border-white/15 p-2 flex items-center justify-center">
+                  <canvas id="omr-verify-canvas" width="600" height="840" class="max-h-[48vh] w-auto rounded-xl"></canvas>
+                </div>
+
+                <div class="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
+                  ${omrState.items.map((it, idx) => {
+                    const ans = omrState.answers[idx];
+                    const key = gab[idx];
+                    const ok = typeof ans === 'number' && key !== null && ans === key;
+                    const isNull = ans === null || ans === 'DUPLA';
+                    const rowCls = isNull ? 'border-amber-400/40 bg-amber-500/10' : (key === null ? 'border-white/10 bg-white/5' : (ok ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-rose-400/40 bg-rose-500/10'));
+                    return `
+                      <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border ${rowCls}">
+                        <div class="text-xs font-bold">
+                          <span>${it.label}</span>
+                          ${key !== null ? `<span class="text-[10px] text-gray-400 ml-1">(Gab: ${OMR_ALT_LABELS[key]})</span>` : ''}
+                        </div>
+                        <div class="flex gap-1">
+                          ${OMR_ALT_LABELS.map((lbl, aIdx) => `
+                            <button data-omr-item="${idx}" data-omr-alt="${aIdx}" class="btn-omr-edit px-2 py-0.5 rounded text-[11px] font-extrabold ${
+                              ans === aIdx ? 'bg-sky-400 text-slate-950' : 'bg-black/30 text-gray-300 hover:bg-white/15'
+                            }">${lbl}</button>
+                          `).join('')}
+                          <button data-omr-item="${idx}" data-omr-alt="null" class="btn-omr-edit px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            isNull ? 'bg-amber-400 text-slate-950' : 'bg-black/30 text-gray-400 hover:bg-white/15'
+                          }">Nula</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2.5">
+                <div class="text-xs font-extrabold text-amber-300">Conteúdos Conquistados para Aplicar (+1,2 pt cada)</div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                  ${REC_2026_CONTEUDOS.map(c => {
+                    const chk = !!omrState.checkedContents[c.key];
+                    return `
+                      <button data-omr-topic="${c.key}" class="btn-omr-topic px-2 py-1.5 rounded-xl text-[11px] font-bold border text-left flex items-center justify-between ${
+                        chk ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200' : 'bg-black/25 border-white/10 text-gray-400'
+                      }">
+                        <span class="truncate">${c.num}. ${c.label}</span>
+                        <span>${chk ? '✓' : '○'}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <select id="sel-omr-aluno" class="flex-1 min-w-[180px] rounded-xl bg-black/40 border border-white/20 px-3 py-2 text-xs text-white outline-none">
+                    ${REC_2026_ALUNOS.map(al => {
+                      const k = `${al.turma}|${al.nome}`;
+                      return `<option value="${escapeHtml(k)}" ${omrState.selectedStudentKey === k ? 'selected' : ''}>${al.turma} — ${escapeHtml(al.nome)}</option>`;
+                    }).join('')}
+                  </select>
+                  <button id="btn-omr-aplicar" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+                    Aplicar Pontos na Recuperação ✓
+                  </button>
+                </div>
+              </div>
+            </div>
+          `);
+
+          drawVerifyCanvas();
+
+          document.getElementById('btn-omr-fechar').onclick = () => fecharModal();
+          document.getElementById('btn-omr-nova-foto').onclick = () => { omrState.step = 'capture'; renderOmrModal(); };
+          document.getElementById('btn-omr-ajustar-cantos').onclick = () => { omrState.step = 'corners'; renderOmrModal(); };
+          document.getElementById('btn-omr-calib-toggle').onclick = () => { omrState.showCalib = !omrState.showCalib; renderOmrModal(); };
+
+          document.querySelectorAll('.inp-omr-cfg').forEach(inp => {
+            inp.oninput = () => {
+              const c = getOmrGridConfig();
+              c[inp.dataset.cfgKey] = parseFloat(inp.value);
+              saveOmrGridConfig(c);
+              processFromCorners(omrState.versao);
+            };
+          });
+
+          document.querySelectorAll('.btn-omr-ver').forEach(b => {
+            b.onclick = () => processFromCorners(b.dataset.omrVer);
+          });
+
+          document.querySelectorAll('.btn-omr-edit').forEach(b => {
+            b.onclick = () => {
+              const idx = Number(b.dataset.omrItem);
+              const val = b.dataset.omrAlt === 'null' ? null : Number(b.dataset.omrAlt);
+              omrState.answers[idx] = val;
+              recomputeConcludedContents();
+              renderOmrModal();
+            };
+          });
+
+          document.querySelectorAll('.btn-omr-topic').forEach(b => {
+            b.onclick = () => {
+              const k = b.dataset.omrTopic;
+              omrState.checkedContents[k] = !omrState.checkedContents[k];
+              renderOmrModal();
+            };
+          });
+
+          document.getElementById('sel-omr-aluno').onchange = (e) => {
+            omrState.selectedStudentKey = e.target.value;
+          };
+
+          document.getElementById('btn-omr-aplicar').onclick = () => {
+            const rec2 = garantirEstadoRecuperacao();
+            const k = omrState.selectedStudentKey;
+            if (!rec2.scores[k]) rec2.scores[k] = {};
+            let aplicados = 0;
+            REC_2026_CONTEUDOS.forEach(c => {
+              if (omrState.checkedContents[c.key]) {
+                rec2.scores[k][c.key] = 10;
+                aplicados++;
+              }
+            });
+            rec2.updatedAt = Date.now();
+            salvarEstado();
+            toast(`${aplicados} conteúdo(s) aplicado(s) na Recuperação!`, 'sucesso');
+            fecharModal();
+            render();
+          };
+        }
+
+        renderOmrModal();
+      }
+
 
       function isXadrezVisivel() {
         return hojeISO() <= '2026-12-06';
@@ -4940,6 +5984,35 @@
           session.carrinho = {};
           render();
         };
+        const btnToggleSb = document.getElementById('btn-toggle-sidebar');
+        if (btnToggleSb) {
+          btnToggleSb.onclick = () => {
+            session.sidebarAberta = !session.sidebarAberta;
+            render();
+          };
+        }
+        const btnFecharSb = document.getElementById('btn-fechar-sidebar');
+        if (btnFecharSb) {
+          btnFecharSb.onclick = () => {
+            session.sidebarAberta = false;
+            render();
+          };
+        }
+        const sbBackdrop = document.getElementById('prof-sidebar-backdrop');
+        if (sbBackdrop) {
+          sbBackdrop.onclick = () => {
+            session.sidebarAberta = false;
+            render();
+          };
+        }
+        const btnReverTour = document.getElementById('btn-rever-tour');
+        if (btnReverTour) {
+          btnReverTour.onclick = () => {
+            try { localStorage.removeItem('econ_sidebar_tour_v1'); } catch (e) {}
+            session.sidebarAberta = false;
+            render();
+          };
+        }
         document.querySelectorAll('.btn-nav').forEach(b => {
           b.onclick = () => {
             if (b.dataset.aba !== session.abaProfessor) {
@@ -4948,9 +6021,11 @@
             session.abaProfessor = b.dataset.aba;
             session.fabMenuAberto = false;
             if (b.dataset.aba === 'config') session.subConfig = null;
+            if (window.innerWidth < 768) session.sidebarAberta = false;
             render();
           };
         });
+        if (typeof maybeShowSidebarTour === 'function') maybeShowSidebarTour();
 
         function abrirModalNovoBimestre() {
           abrirModal(`
@@ -5640,6 +6715,10 @@
         }
         
         if (session.abaProfessor === 'recuperacao') {
+          const btnGab = document.getElementById('btn-rec-gabaritos');
+          if (btnGab) btnGab.onclick = () => abrirModalGabaritos('V1');
+          const btnOmr = document.getElementById('btn-rec-omr');
+          if (btnOmr) btnOmr.onclick = () => abrirModalOMR();
           document.querySelectorAll('.btn-rec-status').forEach(b => {
             b.onclick = () => { session.recFiltroStatus = b.dataset.recStatus; render(); };
           });
@@ -5665,7 +6744,7 @@
               const cur = Number(rec.scores[k][t] || 0);
               rec.scores[k][t] = cur >= 10 ? 0 : 10;
               rec.updatedAt = Date.now();
-              salvarDB();
+              salvarEstado();
               render();
             };
           });
@@ -5681,7 +6760,7 @@
                 if (!isNaN(v) && v >= 0) {
                   rec.metas[k] = Math.round(v * 100) / 100;
                   rec.updatedAt = Date.now();
-                  salvarDB();
+                  salvarEstado();
                   render();
                 }
               }
