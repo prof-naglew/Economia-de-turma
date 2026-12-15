@@ -229,6 +229,10 @@
     }
     .prof-sidebar-drawer {
       transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+      overscroll-behavior: contain;
+    }
+    #modal-backdrop, #modal-content, #prof-sidebar-backdrop, #sidebar-spotlight-tour {
+      overscroll-behavior: contain;
     }
     body.theme-light #prof-sidebar {
       background: rgba(255, 255, 255, 0.95) !important;
@@ -2174,16 +2178,63 @@
         }, 2200);
       }
 
+      let _bgScrollLocked = false;
+      let _bgSavedScrollY = 0;
+      function hasActiveOverlayLock() {
+        const mb = document.getElementById('modal-backdrop');
+        const modalOpen = mb && !mb.classList.contains('hidden');
+        const tourOpen = !!document.getElementById('sidebar-spotlight-tour');
+        const mobileSidebarOpen = typeof session !== 'undefined' && session.modo === 'professor' && session.sidebarAberta && window.innerWidth < 768;
+        return Boolean(modalOpen || tourOpen || mobileSidebarOpen);
+      }
+
+      function syncBackgroundScrollLock() {
+        const shouldLock = hasActiveOverlayLock();
+        if (shouldLock && !_bgScrollLocked) {
+          _bgSavedScrollY = window.scrollY || window.pageYOffset || 0;
+          _bgScrollLocked = true;
+          document.documentElement.style.overflow = 'hidden';
+          document.body.style.overflow = 'hidden';
+          document.body.style.position = 'fixed';
+          document.body.style.top = `-${_bgSavedScrollY}px`;
+          document.body.style.left = '0';
+          document.body.style.right = '0';
+          document.body.style.width = '100%';
+        } else if (!shouldLock && _bgScrollLocked) {
+          const restoreY = _bgSavedScrollY;
+          _bgScrollLocked = false;
+          document.documentElement.style.overflow = '';
+          document.body.style.overflow = '';
+          document.body.style.position = '';
+          document.body.style.top = '';
+          document.body.style.left = '';
+          document.body.style.right = '';
+          document.body.style.width = '';
+          window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' });
+        }
+      }
+
+      // Impede touch-scroll no fundo quando o toque ocorre fora de área rolável interna
+      document.addEventListener('touchmove', (e) => {
+        if (!_bgScrollLocked) return;
+        const scroller = e.target && e.target.closest ? e.target.closest('#modal-content, #prof-sidebar .overflow-y-auto, .overflow-y-auto') : null;
+        if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false });
+
       let modalHistoryPushed = false;
       function abrirModal(html) {
         const backdrop = document.getElementById('modal-backdrop');
         const content = document.getElementById('modal-content');
         const estavaFechado = backdrop.classList.contains('hidden');
+        const prevModalScroll = estavaFechado ? 0 : content.scrollTop;
         content.innerHTML = html;
         backdrop.classList.remove('hidden', 'is-open');
         backdrop.classList.add('flex');
-        document.documentElement.style.overflow = 'hidden';
-        document.body.style.overflow = 'hidden';
+        if (!estavaFechado && prevModalScroll > 0) content.scrollTop = prevModalScroll;
+        else content.scrollTop = 0;
+        syncBackgroundScrollLock();
         requestAnimationFrame(() => backdrop.classList.add('is-open'));
         if (estavaFechado && typeof history !== 'undefined' && history.pushState) {
           try {
@@ -2206,8 +2257,7 @@
         backdrop.classList.remove('is-open');
         backdrop.classList.add('hidden');
         backdrop.classList.remove('flex');
-        document.documentElement.style.overflow = '';
-        document.body.style.overflow = '';
+        syncBackgroundScrollLock();
         if (!fromPopState && estavaAberto && modalHistoryPushed) {
           modalHistoryPushed = false;
           try {
@@ -3100,16 +3150,26 @@
         const viewKey = [
           session.modo,
           session.abaProfessor,
-          session.configSecao || '',
-          session.turmaAlunoId || '',
+          session.subConfig || '',
+          session.turmaAtualId || '',
+          session.escolhendoTurma ? '1' : '0',
+          session.alunoTurmaId || '',
           session.alunoAtivoId || ''
         ].join('|');
         const sameView = viewKey === _prevViewKey;
-        const prevScrollY = sameView ? window.scrollY : 0;
+        const currentY = _bgScrollLocked ? _bgSavedScrollY : (window.scrollY || window.pageYOffset || 0);
+        const prevScrollY = sameView ? currentY : 0;
         _prevViewKey = viewKey;
 
         document.body.classList.toggle('theme-light', db.config.tema === 'claro');
         const app = document.getElementById('app');
+        const innerScrolls = sameView
+          ? Array.from(app.querySelectorAll('.overflow-y-auto')).map(el => el.scrollTop)
+          : [];
+        if (sameView && app.offsetHeight > 0 && !_bgScrollLocked) {
+          app.style.minHeight = `${app.offsetHeight}px`;
+        }
+
         if (session.modo === 'login') {
           app.innerHTML = renderLogin();
           bindLogin();
@@ -3126,9 +3186,28 @@
           app.innerHTML = renderModoProfessor();
           bindModoProfessor();
         }
-        if (sameView && prevScrollY > 0) {
-          requestAnimationFrame(() => window.scrollTo(0, prevScrollY));
+
+        if (sameView && innerScrolls.length) {
+          const newScrollers = app.querySelectorAll('.overflow-y-auto');
+          innerScrolls.forEach((st, idx) => {
+            if (newScrollers[idx] && st > 0) newScrollers[idx].scrollTop = st;
+          });
         }
+
+        if (_bgScrollLocked) {
+          _bgSavedScrollY = prevScrollY;
+          document.body.style.top = `-${prevScrollY}px`;
+        } else if (sameView && prevScrollY > 0) {
+          window.scrollTo({ top: prevScrollY, left: 0, behavior: 'instant' });
+          requestAnimationFrame(() => {
+            app.style.minHeight = '';
+            window.scrollTo({ top: prevScrollY, left: 0, behavior: 'instant' });
+          });
+        } else {
+          app.style.minHeight = '';
+          if (!sameView && prevScrollY === 0) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
+        syncBackgroundScrollLock();
       }
 
       function renderLogin() {
@@ -3686,17 +3765,17 @@
       }
 
 
-      const APP_RELEASE_VERSION = '2026-12-15-v7';
+      const APP_RELEASE_VERSION = '2026-12-15-v8';
       const APP_RELEASE_NOTES = {
-        titulo: 'Configurações Separadas: Campeonatos e Recuperação',
+        titulo: 'Correção de Rolagem em Todo o App',
         saiu: [
-          'A seção unificada "Campeonatos & Recuperação" em Config foi desmembrada.'
+          'Rolagem acidental da tela de fundo quando havia janela ou menu aberto na frente.'
         ],
         mudou: [
-          'Agora existem duas categorias independentes em Config: "Campeonatos" e "Recuperação".'
+          'Ao adicionar, editar ou marcar informações em qualquer aba, a tela agora permanece exatamente onde você estava sem voltar para o topo.'
         ],
         novidades: [
-          'Acesso mais direto para configurar Xadrez/campeonatos separado das regras, gabarito e participantes da Recuperação.'
+          'Travamento real do fundo em modais, tutoriais e menu lateral no celular e preservação da posição interna das listas.'
         ]
       };
 
@@ -3810,6 +3889,7 @@
           try { localStorage.setItem('econ_release_seen_v', APP_RELEASE_VERSION); } catch (e) {}
           const ov = document.getElementById('sidebar-spotlight-tour');
           if (ov) ov.remove();
+          syncBackgroundScrollLock();
           if (openSidebar) {
             session.sidebarAberta = true;
             render();
@@ -3817,6 +3897,7 @@
         }
 
         renderStep();
+        syncBackgroundScrollLock();
       }
 
       function navBtn(aba, icone, label, badge = 0) {
