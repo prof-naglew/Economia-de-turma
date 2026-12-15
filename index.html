@@ -3774,19 +3774,17 @@
       }
 
 
-      const APP_RELEASE_VERSION = '2026-12-15-v10';
+      const APP_RELEASE_VERSION = '2026-12-15-v11';
       const APP_RELEASE_NOTES = {
-        titulo: 'Modelos Padronizados (1 ou 2 Colunas) e Impressão A4',
+        titulo: 'Calibração Exata para os Cartões Impressos (V1, V2 e V3)',
         saiu: [
-          'Leitura forçada em 2 colunas para a Versão 1.'
+          'Coordenadas aproximadas que deslocavam as bolhas e os quadradinhos de versão.'
         ],
         mudou: [
-          'A Versão 1 agora usa o modelo de 1 coluna central (10 questões), enquanto V2 e V3 usam 2 colunas (20 questões).',
-          'Leitura dos 2 quadrados ópticos no canto inferior direito aprimorada com contraste local e núcleo isolado.'
+          'As posições dos 2 quadradinhos de versão e de todas as bolhas (V1 em 1 coluna; V2 e V3 em 2 colunas) foram calibradas exatamente pelas medidas do seu PDF oficial.'
         ],
         novidades: [
-          'Seletor de modelo por versão em Config > Recuperação (1 Coluna Central, 2 Colunas Médias, 2 Colunas Densas).',
-          'Botão "Imprimir Cartões (4/folha)" gerando folha A4 com 4 cartões exatos para a câmera.'
+          'Leitura imediata e precisa sem precisar calibrar manualmente na hora da correção.'
         ]
       };
 
@@ -4583,7 +4581,7 @@
       // OMR - LEITOR DE CARTÃO-RESPOSTA & GABARITOS DA RECUPERAÇÃO
       // =========================================================================
       const OMR_ALT_LABELS = ['I', 'II', 'III', 'IV'];
-      const OMR_CFG_KEY = 'omr_rec_2026_cfg_v1';
+      const OMR_CFG_KEY = 'omr_rec_2026_cfg_v2';
       let omrStream = null;
       let omrState = null;
 
@@ -4595,27 +4593,27 @@
 
       function getOmrGridConfig() {
         const def = {
-          threshold: 0.35,
-          // 1 coluna central
-          c1X: 240,
-          c1StepX: 60,
-          c1StartY: 195,
-          c1StepY: 58,
+          threshold: 0.36,
+          // 1 coluna central (calibrado exatamente pelo PDF V1)
+          c1X: 212,
+          c1StepX: 82.8,
+          c1StartY: 214,
+          c1StepY: 61.2,
           c1R: 14,
-          // 2 colunas (20 itens)
-          col1X: 122,
-          col2X: 396,
-          bubbleStepX: 46,
-          startY20: 195,
-          rowStepY20: 58,
-          bubbleR: 12,
+          // 2 colunas (20 itens - calibrado exatamente pelo PDF V2/V3)
+          col1X: 86.5,
+          col2X: 379.8,
+          bubbleStepX: 58,
+          startY20: 214,
+          rowStepY20: 61.2,
+          bubbleR: 12.5,
           // 2 colunas (40 itens)
           startY40: 172,
           rowStepY40: 30.5,
           r40: 10.5,
-          // 2 quadrados ópticos no canto inferior direito
-          cal1X: 470,
-          cal2X: 516,
+          // 2 quadrados ópticos no canto inferior direito (calibrado pelo PDF)
+          cal1X: 515.5,
+          cal2X: 541.8,
           calY: 812
         };
         try {
@@ -5158,14 +5156,14 @@
         // Referência local no canto inferior direito para leitura robusta dos 2 quadradinhos
         const brLocalWhite = Math.max(
           brBlack + 35,
-          samplePatchMean(warpedImgData, 493, 774, 24, 8)
+          samplePatchMean(warpedImgData, 528, 788, 22, 6)
         );
         const normDark = (val) => Math.max(0, Math.min(1.2, (whiteRef - val) / Math.max(25, whiteRef - blackRef)));
         const normDarkBR = (val) => Math.max(0, Math.min(1.2, (brLocalWhite - val) / Math.max(25, brLocalWhite - brBlack)));
 
         // 2. Leitura do núcleo (6x6 -> 12x12px) dos 2 quadrados ópticos (ignora a borda preta do quadrado branco!)
-        const sq1Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal1X, cfg.calY, 6, 6));
-        const sq2Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal2X, cfg.calY, 6, 6));
+        const sq1Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal1X, cfg.calY, 4, 4));
+        const sq2Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal2X, cfg.calY, 4, 4));
         const sq1Dark = sq1Score > 0.45;
         const sq2Dark = sq2Score > 0.45;
 
@@ -5731,20 +5729,20 @@
                   </label>
                   ${is1c ? `
                     <label class="flex flex-col gap-1">Coluna Central X (${cfg.c1X})
-                      <input type="range" min="140" max="320" step="2" value="${cfg.c1X}" data-cfg-key="c1X" class="inp-omr-cfg accent-amber-400" />
+                      <input type="range" min="120" max="320" step="2" value="${cfg.c1X}" data-cfg-key="c1X" class="inp-omr-cfg accent-amber-400" />
                     </label>
                     <label class="flex flex-col gap-1">Passo bolha X (${cfg.c1StepX})
-                      <input type="range" min="36" max="80" step="1" value="${cfg.c1StepX}" data-cfg-key="c1StepX" class="inp-omr-cfg accent-amber-400" />
+                      <input type="range" min="36" max="100" step="1" value="${cfg.c1StepX}" data-cfg-key="c1StepX" class="inp-omr-cfg accent-amber-400" />
                     </label>
                   ` : `
                     <label class="flex flex-col gap-1">Coluna 1 X (${cfg.col1X})
-                      <input type="range" min="60" max="200" step="2" value="${cfg.col1X}" data-cfg-key="col1X" class="inp-omr-cfg accent-amber-400" />
+                      <input type="range" min="50" max="200" step="2" value="${cfg.col1X}" data-cfg-key="col1X" class="inp-omr-cfg accent-amber-400" />
                     </label>
                     <label class="flex flex-col gap-1">Coluna 2 X (${cfg.col2X})
                       <input type="range" min="300" max="460" step="2" value="${cfg.col2X}" data-cfg-key="col2X" class="inp-omr-cfg accent-amber-400" />
                     </label>
                     <label class="flex flex-col gap-1">Passo bolha X (${cfg.bubbleStepX})
-                      <input type="range" min="30" max="64" step="1" value="${cfg.bubbleStepX}" data-cfg-key="bubbleStepX" class="inp-omr-cfg accent-amber-400" />
+                      <input type="range" min="30" max="75" step="1" value="${cfg.bubbleStepX}" data-cfg-key="bubbleStepX" class="inp-omr-cfg accent-amber-400" />
                     </label>
                   `}
                   <label class="flex flex-col gap-1">Início Y (${cfg[kStartY]})
