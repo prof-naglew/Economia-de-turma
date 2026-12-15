@@ -2229,11 +2229,20 @@
         const content = document.getElementById('modal-content');
         const estavaFechado = backdrop.classList.contains('hidden');
         const prevModalScroll = estavaFechado ? 0 : content.scrollTop;
+        const prevInnerScrolls = estavaFechado
+          ? []
+          : Array.from(content.querySelectorAll('.overflow-y-auto')).map(el => el.scrollTop);
         content.innerHTML = html;
         backdrop.classList.remove('hidden', 'is-open');
         backdrop.classList.add('flex');
         if (!estavaFechado && prevModalScroll > 0) content.scrollTop = prevModalScroll;
         else content.scrollTop = 0;
+        if (!estavaFechado && prevInnerScrolls.length) {
+          const newInners = content.querySelectorAll('.overflow-y-auto');
+          prevInnerScrolls.forEach((st, i) => {
+            if (newInners[i] && st > 0) newInners[i].scrollTop = st;
+          });
+        }
         syncBackgroundScrollLock();
         requestAnimationFrame(() => backdrop.classList.add('is-open'));
         if (estavaFechado && typeof history !== 'undefined' && history.pushState) {
@@ -3765,17 +3774,18 @@
       }
 
 
-      const APP_RELEASE_VERSION = '2026-12-15-v8';
+      const APP_RELEASE_VERSION = '2026-12-15-v9';
       const APP_RELEASE_NOTES = {
-        titulo: 'Correção de Rolagem em Todo o App',
+        titulo: 'Leitor OMR com Captura Automática e Nome na Folha',
         saiu: [
-          'Rolagem acidental da tela de fundo quando havia janela ou menu aberto na frente.'
+          'Captura cega que distorcia a foto quando os 4 cantos não estavam alinhados.'
         ],
         mudou: [
-          'Ao adicionar, editar ou marcar informações em qualquer aba, a tela agora permanece exatamente onde você estava sem voltar para o topo.'
+          'A câmera agora mostra em tempo real o contorno verde dos 4 cantos detectados e o seletor de estudante subiu para o topo da conferência.'
         ],
         novidades: [
-          'Travamento real do fundo em modais, tutoriais e menu lateral no celular e preservação da posição interna das listas.'
+          'Captura automática ao detectar os 4 marcadores dos cantos (com botão para ativar/desativar).',
+          'Seletor de estudante com busca rápida no topo da tela de conferência.'
         ]
       };
 
@@ -4599,7 +4609,12 @@
         return getRecItemsMetaFromEstrutura(rec.estrutura[versao] || []);
       }
 
+      let omrLiveTimer = null;
       function stopOmrCamera() {
+        if (omrLiveTimer) {
+          clearInterval(omrLiveTimer);
+          omrLiveTimer = null;
+        }
         if (omrStream) {
           try { omrStream.getTracks().forEach(t => t.stop()); } catch (e) {}
           omrStream = null;
@@ -4750,20 +4765,21 @@
         return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
       }
 
-      function detectFourCorners(gray, w, h) {
-        // Search 4 outer corner zones for the darkest compact square fiducial
+      function detectFourCornersStrict(gray, w, h) {
         const zones = [
-          { name: 'tl', x0: 0.02 * w, x1: 0.36 * w, y0: 0.02 * h, y1: 0.32 * h, biasX: 1, biasY: 1 },
-          { name: 'tr', x0: 0.64 * w, x1: 0.98 * w, y0: 0.02 * h, y1: 0.32 * h, biasX: -1, biasY: 1 },
-          { name: 'bl', x0: 0.02 * w, x1: 0.36 * w, y0: 0.68 * h, y1: 0.98 * h, biasX: 1, biasY: -1 },
-          { name: 'br', x0: 0.64 * w, x1: 0.98 * w, y0: 0.68 * h, y1: 0.98 * h, biasX: -1, biasY: -1 }
+          { name: 'tl', x0: 0.03 * w, x1: 0.34 * w, y0: 0.03 * h, y1: 0.30 * h },
+          { name: 'tr', x0: 0.66 * w, x1: 0.97 * w, y0: 0.03 * h, y1: 0.30 * h },
+          { name: 'bl', x0: 0.03 * w, x1: 0.34 * w, y0: 0.70 * h, y1: 0.97 * h },
+          { name: 'br', x0: 0.66 * w, x1: 0.97 * w, y0: 0.70 * h, y1: 0.97 * h }
         ];
-        const win = Math.max(8, Math.round(Math.min(w, h) * 0.028));
+        const win = Math.max(7, Math.round(Math.min(w, h) * 0.03));
         const half = Math.floor(win / 2);
         const step = Math.max(2, Math.floor(win / 3));
 
-        return zones.map(z => {
+        const results = zones.map(z => {
           let bestScore = -1e9;
+          let bestContrast = 0;
+          let bestInner = 255;
           let bestX = (z.x0 + z.x1) / 2;
           let bestY = (z.y0 + z.y1) / 2;
 
@@ -4777,8 +4793,8 @@
                 }
               }
               const innerMean = innerSum / innerCnt;
-              // Contrast against surrounding ring
-              const ringR = Math.round(win * 1.15);
+              if (innerMean > 135) continue;
+              const ringR = Math.round(win * 1.25);
               let ringSum = 0, ringCnt = 0;
               for (let a = 0; a < 8; a++) {
                 const ang = (a * Math.PI) / 4;
@@ -4789,15 +4805,17 @@
               }
               const ringMean = ringSum / ringCnt;
               const contrast = ringMean - innerMean;
-              const score = contrast - innerMean * 0.35;
+              const score = contrast - innerMean * 0.4;
               if (score > bestScore) {
                 bestScore = score;
+                bestContrast = contrast;
+                bestInner = innerMean;
                 bestX = cx;
                 bestY = cy;
               }
             }
           }
-          // Refine centroid in 2*win box around best point
+
           let sumX = 0, sumY = 0, cnt = 0;
           const refR = Math.round(win * 0.9);
           let minVal = 255, maxVal = 0;
@@ -4816,14 +4834,38 @@
             for (let dx = -refR; dx <= refR; dx++) {
               const xx = Math.min(w - 1, Math.max(0, bestX + dx));
               if (gray[yy * w + xx] <= cut) {
-                sumX += xx;
-                sumY += yy;
-                cnt++;
+                sumX += xx; sumY += yy; cnt++;
               }
             }
           }
-          return cnt > 10 ? { x: sumX / cnt, y: sumY / cnt } : { x: bestX, y: bestY };
+          const pt = cnt > 8 ? { x: sumX / cnt, y: sumY / cnt } : { x: bestX, y: bestY };
+          const ok = bestContrast >= 36 && bestInner <= 115 && cnt >= 6;
+          return { pt, ok };
         });
+
+        const corners = results.map(r => r.pt);
+        const allOk = results.every(r => r.ok);
+        const topW = Math.hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y);
+        const botW = Math.hypot(corners[3].x - corners[2].x, corners[3].y - corners[2].y);
+        const leftH = Math.hypot(corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+        const rightH = Math.hypot(corners[3].x - corners[1].x, corners[3].y - corners[1].y);
+        const avgW = (topW + botW) / 2;
+        const avgH = (leftH + rightH) / 2;
+        const geomOk = (
+          corners[0].x < corners[1].x &&
+          corners[2].x < corners[3].x &&
+          corners[0].y < corners[2].y &&
+          corners[1].y < corners[3].y &&
+          avgW > w * 0.38 &&
+          avgH > h * 0.42 &&
+          Math.abs(topW - botW) / Math.max(1, avgW) < 0.25 &&
+          Math.abs(leftH - rightH) / Math.max(1, avgH) < 0.25
+        );
+        return { corners, valid: allOk && geomOk };
+      }
+
+      function detectFourCorners(gray, w, h) {
+        return detectFourCornersStrict(gray, w, h).corners;
       }
 
       function warpCardToCanvas(srcImgData, corners, dstW = 600, dstH = 840) {
@@ -4969,6 +5011,7 @@
         if (mc) { mc.classList.remove('max-w-md'); mc.classList.add('max-w-3xl'); }
         omrState = {
           step: 'capture', // 'capture' | 'corners' | 'verify'
+          autoCapture: true,
           srcCanvas: null,
           srcImgData: null,
           corners: null,
@@ -4981,6 +5024,7 @@
           bubbles: [],
           items: [],
           checkedContents: {},
+          alunoBusca: '',
           selectedStudentKey: (() => { const ps = getRecParticipantes(); return ps.length ? `${ps[0].turma}|${ps[0].nome}` : ''; })(),
           showCalib: false
         };
@@ -5022,7 +5066,7 @@
           renderOmrModal();
         }
 
-        function loadSourceImage(imgOrVideo, width, height) {
+        function loadSourceImage(imgOrVideo, width, height, preCorners = null) {
           stopOmrCamera();
           const maxW = 900;
           const scale = Math.min(1, maxW / width);
@@ -5041,8 +5085,20 @@
           }
           omrState.srcCanvas = c;
           omrState.srcImgData = imgData;
-          omrState.corners = detectFourCorners(gray, sw, sh);
-          processFromCorners(null);
+          if (preCorners) {
+            omrState.corners = preCorners.map(pt => ({ x: pt.x * scale, y: pt.y * scale }));
+            processFromCorners(null);
+            return;
+          }
+          const det = detectFourCornersStrict(gray, sw, sh);
+          omrState.corners = det.corners;
+          if (!det.valid) {
+            omrState.step = 'corners';
+            toast('Ajuste os 4 cantos nos quadrados pretos antes de processar.', 'roxo');
+            renderOmrModal();
+          } else {
+            processFromCorners(null);
+          }
         }
 
         function drawVerifyCanvas() {
@@ -5054,7 +5110,6 @@
           const rec = garantirEstadoRecuperacao();
           const gab = rec.gabaritos[omrState.versao] || [];
 
-          // Draw calibration squares indicator
           [
             { x: cfg.cal1X, y: cfg.calY, dark: omrState.sq1Dark },
             { x: cfg.cal2X, y: cfg.calY, dark: omrState.sq2Dark }
@@ -5064,7 +5119,6 @@
             ctx.strokeRect(sq.x - 10, sq.y - 10, 20, 20);
           });
 
-          // Draw bubble overlays
           omrState.items.forEach((it, idx) => {
             const b = omrState.bubbles[idx];
             if (!b) return;
@@ -5088,7 +5142,6 @@
                 ctx.lineWidth = 1.5;
                 ctx.stroke();
               } else if (key === aIdx && !isCorrect) {
-                // Show expected answer lightly
                 ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
                 ctx.setLineDash([3, 3]);
                 ctx.lineWidth = 2;
@@ -5112,7 +5165,6 @@
           ctx.drawImage(omrState.srcCanvas, 0, 0);
 
           const pts = omrState.corners;
-          // Draw quad
           ctx.strokeStyle = '#10b981';
           ctx.lineWidth = 3;
           ctx.beginPath();
@@ -5126,7 +5178,7 @@
           const labels = ['SE', 'SD', 'IE', 'ID'];
           pts.forEach((pt, idx) => {
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
+            ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
             ctx.fill();
             ctx.strokeStyle = '#34d399';
@@ -5147,27 +5199,36 @@
                 <div class="flex items-center justify-between gap-2">
                   <div>
                     <h3 class="font-extrabold text-base">Leitor de Cartão-Resposta (OMR)</h3>
-                    <p class="text-[11px] text-gray-400">Alinhe os 4 quadrados pretos dos cantos dentro da moldura ou envie uma foto.</p>
+                    <p class="text-[11px] text-gray-400">Enquadre os 4 quadrados pretos dos cantos para captura automática ou envie uma foto.</p>
                   </div>
                   <button id="btn-omr-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
                 </div>
 
                 <div class="relative rounded-2xl overflow-hidden bg-black aspect-[3/4] max-h-[55vh] mx-auto flex items-center justify-center border border-white/15">
                   <video id="omr-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                  <!-- Guia de alinhamento dos 4 cantos -->
-                  <div class="pointer-events-none absolute inset-4 border-2 border-dashed border-emerald-400/70 rounded-xl">
+                  <canvas id="omr-live-overlay" class="pointer-events-none absolute inset-0 w-full h-full"></canvas>
+                  <div class="pointer-events-none absolute inset-4 border-2 border-dashed border-emerald-400/50 rounded-xl">
                     <div class="absolute -top-1 -left-1 w-6 h-6 border-t-4 border-l-4 border-emerald-400 rounded-tl"></div>
                     <div class="absolute -top-1 -right-1 w-6 h-6 border-t-4 border-r-4 border-emerald-400 rounded-tr"></div>
                     <div class="absolute -bottom-1 -left-1 w-6 h-6 border-b-4 border-l-4 border-emerald-400 rounded-bl"></div>
                     <div class="absolute -bottom-1 -right-1 w-6 h-6 border-b-4 border-r-4 border-emerald-400 rounded-br"></div>
-                    <div class="absolute bottom-2 right-8 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">■ □ Versão</div>
+                  </div>
+                  <div id="omr-live-badge" class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-[11px] font-bold text-amber-300 border border-white/15 whitespace-nowrap">
+                    Procurando os 4 cantos...
                   </div>
                   <div id="omr-cam-status" class="hidden absolute inset-0 flex items-center justify-center bg-black/80 text-xs text-amber-300 p-4 text-center"></div>
                 </div>
 
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+                  <span class="font-bold text-gray-200">Captura automática ao detectar os 4 cantos</span>
+                  <button id="btn-omr-autocap" class="px-3 py-1 rounded-lg font-extrabold text-[11px] ${omrState.autoCapture ? 'bg-emerald-500 text-slate-950' : 'bg-white/10 text-gray-300'}">
+                    ${omrState.autoCapture ? 'Ativada ✓' : 'Desativada'}
+                  </button>
+                </div>
+
                 <div class="flex flex-wrap gap-2 justify-center">
                   <button id="btn-omr-capturar" class="flex-1 min-w-[160px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20">
-                    📸 Capturar Cartão
+                    📸 Capturar Agora
                   </button>
                   <label class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold cursor-pointer flex items-center gap-1.5">
                     <span>🖼️ Escolher Foto</span>
@@ -5178,9 +5239,110 @@
             `);
 
             document.getElementById('btn-omr-fechar').onclick = () => fecharModal();
+            document.getElementById('btn-omr-autocap').onclick = () => {
+              omrState.autoCapture = !omrState.autoCapture;
+              const b = document.getElementById('btn-omr-autocap');
+              if (b) {
+                b.textContent = omrState.autoCapture ? 'Ativada ✓' : 'Desativada';
+                b.className = `px-3 py-1 rounded-lg font-extrabold text-[11px] ${omrState.autoCapture ? 'bg-emerald-500 text-slate-950' : 'bg-white/10 text-gray-300'}`;
+              }
+            };
 
             const video = document.getElementById('omr-video');
             const camStatus = document.getElementById('omr-cam-status');
+            const liveOverlay = document.getElementById('omr-live-overlay');
+            const liveBadge = document.getElementById('omr-live-badge');
+
+            const startLiveLoop = () => {
+              if (omrLiveTimer) clearInterval(omrLiveTimer);
+              const probeW = 300;
+              const probeH = 400;
+              const probeCanvas = document.createElement('canvas');
+              probeCanvas.width = probeW;
+              probeCanvas.height = probeH;
+              const pCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+              let stableHits = 0;
+
+              omrLiveTimer = setInterval(() => {
+                if (!video || !video.videoWidth || !video.videoHeight || omrState.step !== 'capture') return;
+                // Compute object-cover crop rectangle in video space
+                const vw = video.videoWidth, vh = video.videoHeight;
+                const boxRatio = 3 / 4;
+                const vidRatio = vw / vh;
+                let sx = 0, sy = 0, sw = vw, sh = vh;
+                if (vidRatio > boxRatio) {
+                  sw = vh * boxRatio;
+                  sx = (vw - sw) / 2;
+                } else {
+                  sh = vw / boxRatio;
+                  sy = (vh - sh) / 2;
+                }
+
+                pCtx.drawImage(video, sx, sy, sw, sh, 0, 0, probeW, probeH);
+                const imgD = pCtx.getImageData(0, 0, probeW, probeH);
+                const gray = new Uint8Array(probeW * probeH);
+                const d = imgD.data;
+                for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+                  gray[j] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+                }
+
+                const det = detectFourCornersStrict(gray, probeW, probeH);
+                if (liveOverlay) {
+                  liveOverlay.width = probeW;
+                  liveOverlay.height = probeH;
+                  const octx = liveOverlay.getContext('2d');
+                  octx.clearRect(0, 0, probeW, probeH);
+                  if (det.valid) {
+                    const pts = det.corners;
+                    octx.strokeStyle = '#10b981';
+                    octx.lineWidth = 3;
+                    octx.beginPath();
+                    octx.moveTo(pts[0].x, pts[0].y);
+                    octx.lineTo(pts[1].x, pts[1].y);
+                    octx.lineTo(pts[3].x, pts[3].y);
+                    octx.lineTo(pts[2].x, pts[2].y);
+                    octx.closePath();
+                    octx.stroke();
+                    pts.forEach(pt => {
+                      octx.beginPath();
+                      octx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+                      octx.fillStyle = '#34d399';
+                      octx.fill();
+                    });
+                  }
+                }
+
+                if (det.valid) {
+                  stableHits++;
+                  if (liveBadge) {
+                    liveBadge.textContent = omrState.autoCapture
+                      ? `4 cantos detectados (${stableHits}/3) · Segure firme...`
+                      : '4 cantos detectados ✓ Clique em Capturar';
+                    liveBadge.className = 'pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-emerald-600/90 text-[11px] font-extrabold text-white border border-emerald-300 whitespace-nowrap';
+                  }
+                  if (omrState.autoCapture && stableHits >= 3) {
+                    try { if (navigator.vibrate) navigator.vibrate(60); } catch (_) {}
+                    // Capture cropped video region at high resolution using detected corners
+                    const capC = document.createElement('canvas');
+                    capC.width = Math.round(sw);
+                    capC.height = Math.round(sh);
+                    capC.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, capC.width, capC.height);
+                    const scaledCorners = det.corners.map(pt => ({
+                      x: pt.x * (capC.width / probeW),
+                      y: pt.y * (capC.height / probeH)
+                    }));
+                    loadSourceImage(capC, capC.width, capC.height, scaledCorners);
+                  }
+                } else {
+                  stableHits = 0;
+                  if (liveBadge) {
+                    liveBadge.textContent = 'Alinhe os 4 quadrados pretos na moldura';
+                    liveBadge.className = 'pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-[11px] font-bold text-amber-300 border border-white/15 whitespace-nowrap';
+                  }
+                }
+              }, 180);
+            };
+
             if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
               navigator.mediaDevices.getUserMedia({
                 video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1920 } },
@@ -5188,6 +5350,7 @@
               }).then(stream => {
                 omrStream = stream;
                 video.srcObject = stream;
+                video.onloadedmetadata = () => startLiveLoop();
               }).catch(() => {
                 if (camStatus) {
                   camStatus.classList.remove('hidden');
@@ -5204,7 +5367,17 @@
                 toast('Aguarde a câmera iniciar ou escolha uma foto.', 'erro');
                 return;
               }
-              loadSourceImage(video, video.videoWidth, video.videoHeight);
+              const vw = video.videoWidth, vh = video.videoHeight;
+              const boxRatio = 3 / 4;
+              const vidRatio = vw / vh;
+              let sx = 0, sy = 0, sw = vw, sh = vh;
+              if (vidRatio > boxRatio) { sw = vh * boxRatio; sx = (vw - sw) / 2; }
+              else { sh = vw / boxRatio; sy = (vh - sh) / 2; }
+              const capC = document.createElement('canvas');
+              capC.width = Math.round(sw);
+              capC.height = Math.round(sh);
+              capC.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, capC.width, capC.height);
+              loadSourceImage(capC, capC.width, capC.height);
             };
 
             document.getElementById('inp-omr-file').onchange = (e) => {
@@ -5226,7 +5399,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div>
                     <h3 class="font-extrabold text-base">Ajustar 4 Cantos (Marcadores)</h3>
-                    <p class="text-[11px] text-gray-400">Arraste os círculos SE, SD, IE, ID para o centro dos 4 quadrados pretos.</p>
+                    <p class="text-[11px] text-gray-400">Arraste os círculos SE, SD, IE, ID exatamente para o centro dos 4 quadrados pretos.</p>
                   </div>
                   <button id="btn-omr-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
                 </div>
@@ -5259,7 +5432,7 @@
             };
             const onDown = (ev) => {
               const p = getPos(ev);
-              let best = -1, bestD = 50 * (canvas.width / 350);
+              let best = -1, bestD = 55 * (canvas.width / 350);
               omrState.corners.forEach((c, i) => {
                 const d = Math.hypot(c.x - p.x, c.y - p.y);
                 if (d < bestD) { bestD = d; best = i; }
@@ -5300,6 +5473,12 @@
           });
           const gabPreenchido = gab.some(x => x !== null);
           const calPattern = `${omrState.sq1Dark ? '■' : '□'}${omrState.sq2Dark ? '■' : '□'}`;
+          const todosAlunos = getRecParticipantes();
+          const qAluno = (omrState.alunoBusca || '').trim().toLowerCase();
+          const alunosFiltrados = todosAlunos.filter(al => !qAluno || al.nome.toLowerCase().includes(qAluno) || al.turma.toLowerCase().includes(qAluno));
+          if (alunosFiltrados.length && !alunosFiltrados.some(al => `${al.turma}|${al.nome}` === omrState.selectedStudentKey)) {
+            omrState.selectedStudentKey = `${alunosFiltrados[0].turma}|${alunosFiltrados[0].nome}`;
+          }
 
           abrirModal(`
             <div class="space-y-3 text-white">
@@ -5317,6 +5496,22 @@
                   <button id="btn-omr-calib-toggle" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Calibrar Grade</button>
                   <button id="btn-omr-nova-foto" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Nova Foto</button>
                   <button id="btn-omr-fechar" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold">Fechar</button>
+                </div>
+              </div>
+
+              <!-- Identificação do estudante -->
+              <div class="rounded-2xl bg-white/5 border border-amber-400/30 p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="font-extrabold text-amarelo">Estudante deste cartão</span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <input id="inp-omr-aluno-busca" type="text" value="${escapeHtml(omrState.alunoBusca || '')}" placeholder="Buscar estudante por nome ou turma..." class="w-full sm:w-48 rounded-xl bg-black/40 border border-white/20 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-400" />
+                  <select id="sel-omr-aluno" class="flex-1 min-w-[180px] rounded-xl bg-black/40 border border-white/20 px-3 py-1.5 text-xs text-white outline-none">
+                    ${alunosFiltrados.map(al => {
+                      const k = `${al.turma}|${al.nome}`;
+                      return `<option value="${escapeHtml(k)}" ${omrState.selectedStudentKey === k ? 'selected' : ''}>${al.turma} — ${escapeHtml(al.nome)}</option>`;
+                    }).join('')}
+                  </select>
                 </div>
               </div>
 
@@ -5352,10 +5547,10 @@
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div class="rounded-2xl bg-black/50 border border-white/15 p-2 flex items-center justify-center">
-                  <canvas id="omr-verify-canvas" width="600" height="840" class="max-h-[48vh] w-auto rounded-xl"></canvas>
+                  <canvas id="omr-verify-canvas" width="600" height="840" class="max-h-[45vh] w-auto rounded-xl"></canvas>
                 </div>
 
-                <div class="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
+                <div class="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
                   ${omrState.items.map((it, idx) => {
                     const ans = omrState.answers[idx];
                     const key = gab[idx];
@@ -5400,14 +5595,8 @@
                   }).join('')}
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <select id="sel-omr-aluno" class="flex-1 min-w-[180px] rounded-xl bg-black/40 border border-white/20 px-3 py-2 text-xs text-white outline-none">
-                    ${getRecParticipantes().map(al => {
-                      const k = `${al.turma}|${al.nome}`;
-                      return `<option value="${escapeHtml(k)}" ${omrState.selectedStudentKey === k ? 'selected' : ''}>${al.turma} — ${escapeHtml(al.nome)}</option>`;
-                    }).join('')}
-                  </select>
-                  <button id="btn-omr-aplicar" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+                <div class="flex justify-end pt-1">
+                  <button id="btn-omr-aplicar" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
                     Aplicar Pontos na Recuperação ✓
                   </button>
                 </div>
@@ -5421,6 +5610,17 @@
           document.getElementById('btn-omr-nova-foto').onclick = () => { omrState.step = 'capture'; renderOmrModal(); };
           document.getElementById('btn-omr-ajustar-cantos').onclick = () => { omrState.step = 'corners'; renderOmrModal(); };
           document.getElementById('btn-omr-calib-toggle').onclick = () => { omrState.showCalib = !omrState.showCalib; renderOmrModal(); };
+
+          const inpBuscaAl = document.getElementById('inp-omr-aluno-busca');
+          if (inpBuscaAl) {
+            inpBuscaAl.oninput = () => {
+              omrState.alunoBusca = inpBuscaAl.value;
+              const pos = inpBuscaAl.selectionStart;
+              renderOmrModal();
+              const ni = document.getElementById('inp-omr-aluno-busca');
+              if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch(_) {} }
+            };
+          }
 
           document.querySelectorAll('.inp-omr-cfg').forEach(inp => {
             inp.oninput = () => {
@@ -5460,6 +5660,7 @@
           document.getElementById('btn-omr-aplicar').onclick = () => {
             const rec2 = garantirEstadoRecuperacao();
             const k = omrState.selectedStudentKey;
+            if (!k) { toast('Selecione um estudante.', 'erro'); return; }
             if (!rec2.scores[k]) rec2.scores[k] = {};
             let aplicados = 0;
             REC_2026_CONTEUDOS.forEach(c => {
@@ -5477,23 +5678,6 @@
         }
 
         renderOmrModal();
-      }
-
-
-      function garantirConfigCampeonatos() {
-        if (!db.config.campeonatos || typeof db.config.campeonatos !== 'object') {
-          db.config.campeonatos = {
-            modo: 'auto',
-            dataInicio: '',
-            dataFim: '2026-12-06',
-            participantes: []
-          };
-        }
-        if (!db.config.campeonatos.modo) db.config.campeonatos.modo = 'auto';
-        if (db.config.campeonatos.dataInicio === undefined) db.config.campeonatos.dataInicio = '';
-        if (db.config.campeonatos.dataFim === undefined) db.config.campeonatos.dataFim = '2026-12-06';
-        if (!Array.isArray(db.config.campeonatos.participantes)) db.config.campeonatos.participantes = [];
-        return db.config.campeonatos;
       }
 
       function isXadrezVisivel() {
