@@ -3774,18 +3774,19 @@
       }
 
 
-      const APP_RELEASE_VERSION = '2026-12-15-v9';
+      const APP_RELEASE_VERSION = '2026-12-15-v10';
       const APP_RELEASE_NOTES = {
-        titulo: 'Leitor OMR com Captura Automática e Nome na Folha',
+        titulo: 'Modelos Padronizados (1 ou 2 Colunas) e Impressão A4',
         saiu: [
-          'Captura cega que distorcia a foto quando os 4 cantos não estavam alinhados.'
+          'Leitura forçada em 2 colunas para a Versão 1.'
         ],
         mudou: [
-          'A câmera agora mostra em tempo real o contorno verde dos 4 cantos detectados e o seletor de estudante subiu para o topo da conferência.'
+          'A Versão 1 agora usa o modelo de 1 coluna central (10 questões), enquanto V2 e V3 usam 2 colunas (20 questões).',
+          'Leitura dos 2 quadrados ópticos no canto inferior direito aprimorada com contraste local e núcleo isolado.'
         ],
         novidades: [
-          'Captura automática ao detectar os 4 marcadores dos cantos (com botão para ativar/desativar).',
-          'Seletor de estudante com busca rápida no topo da tela de conferência.'
+          'Seletor de modelo por versão em Config > Recuperação (1 Coluna Central, 2 Colunas Médias, 2 Colunas Densas).',
+          'Botão "Imprimir Cartões (4/folha)" gerando folha A4 com 4 cartões exatos para a câmera.'
         ]
       };
 
@@ -4344,6 +4345,13 @@
         if (cfg.tetoSemPF === undefined || isNaN(Number(cfg.tetoSemPF))) cfg.tetoSemPF = 12.0;
         if (cfg.descricaoFuncionamento === undefined) cfg.descricaoFuncionamento = 'Cada conteúdo concluído na recuperação vale 1,2 pt (independente do ano letivo).';
 
+        if (!db.recuperacao2026.modelos || typeof db.recuperacao2026.modelos !== 'object') {
+          db.recuperacao2026.modelos = { V1: '1col10', V2: '2col20', V3: '2col20' };
+        }
+        if (!db.recuperacao2026.modelos.V1) db.recuperacao2026.modelos.V1 = '1col10';
+        if (!db.recuperacao2026.modelos.V2) db.recuperacao2026.modelos.V2 = '2col20';
+        if (!db.recuperacao2026.modelos.V3) db.recuperacao2026.modelos.V3 = '2col20';
+
         if (!db.recuperacao2026.estrutura || typeof db.recuperacao2026.estrutura !== 'object') {
           db.recuperacao2026.estrutura = {
             V1: criarEstruturaPadraoVersao('V1'),
@@ -4440,6 +4448,9 @@
                   <p class="text-[11px] text-gray-400">${escapeHtml(garantirEstadoRecuperacao().config.descricaoFuncionamento || "Cada conteúdo concluído na recuperação vale 1,2 pt.")}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                  <button id="btn-rec-imprimir" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition flex items-center gap-1.5">
+                    <span>🖨️</span><span>Imprimir Cartões (4/folha)</span>
+                  </button>
                   <button id="btn-rec-gabaritos" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition flex items-center gap-1.5">
                     <span>📋</span><span>Gabaritos da Prova</span>
                   </button>
@@ -4576,21 +4587,35 @@
       let omrStream = null;
       let omrState = null;
 
+      const OMR_MODELOS = {
+        '1col10': { id: '1col10', nome: '1 Coluna Central (até 10 itens)', maxItens: 10, cols: 1 },
+        '2col20': { id: '2col20', nome: '2 Colunas Médias (11 a 20 itens)', maxItens: 20, cols: 2 },
+        '2col40': { id: '2col40', nome: '2 Colunas Densas (21 a 40 itens)', maxItens: 40, cols: 2 }
+      };
+
       function getOmrGridConfig() {
         const def = {
-          threshold: 0.36,
-          col1X: 118,
-          col2X: 378,
+          threshold: 0.35,
+          // 1 coluna central
+          c1X: 240,
+          c1StepX: 60,
+          c1StartY: 195,
+          c1StepY: 58,
+          c1R: 14,
+          // 2 colunas (20 itens)
+          col1X: 122,
+          col2X: 396,
           bubbleStepX: 46,
-          startY10: 210,
-          rowStepY10: 104,
-          startY20: 196,
-          rowStepY20: 54,
-          startY40: 156,
-          rowStepY40: 31.5,
+          startY20: 195,
+          rowStepY20: 58,
           bubbleR: 12,
-          cal1X: 494,
-          cal2X: 532,
+          // 2 colunas (40 itens)
+          startY40: 172,
+          rowStepY40: 30.5,
+          r40: 10.5,
+          // 2 quadrados ópticos no canto inferior direito
+          cal1X: 470,
+          cal2X: 516,
           calY: 812
         };
         try {
@@ -4602,6 +4627,175 @@
 
       function saveOmrGridConfig(cfg) {
         try { localStorage.setItem(OMR_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+      }
+
+      function getModeloVersao(versao, itemsCount) {
+        const rec = garantirEstadoRecuperacao();
+        const m = rec.modelos && rec.modelos[versao];
+        if (m && OMR_MODELOS[m]) return m;
+        if (itemsCount <= 10) return '1col10';
+        if (itemsCount <= 20) return '2col20';
+        return '2col40';
+      }
+
+      function getLayoutForModelo(modelo, cfg, itemsCount) {
+        if (modelo === '1col10') {
+          return {
+            cols: 1,
+            rowsPerCol: Math.max(1, itemsCount),
+            col1X: cfg.c1X,
+            col2X: cfg.c1X,
+            stepX: cfg.c1StepX,
+            startY: cfg.c1StartY,
+            stepY: cfg.c1StepY,
+            r: cfg.c1R
+          };
+        }
+        if (modelo === '2col20') {
+          return {
+            cols: 2,
+            rowsPerCol: Math.max(1, Math.ceil(itemsCount / 2)),
+            col1X: cfg.col1X,
+            col2X: cfg.col2X,
+            stepX: cfg.bubbleStepX,
+            startY: cfg.startY20,
+            stepY: cfg.rowStepY20,
+            r: cfg.bubbleR
+          };
+        }
+        return {
+          cols: 2,
+          rowsPerCol: Math.max(1, Math.ceil(itemsCount / 2)),
+          col1X: cfg.col1X,
+          col2X: cfg.col2X,
+          stepX: cfg.bubbleStepX,
+          startY: cfg.startY40,
+          stepY: cfg.rowStepY40,
+          r: cfg.r40
+        };
+      }
+
+      function buildCardSvg(versao) {
+        const cfg = getOmrGridConfig();
+        const items = getRecItemsMeta(versao);
+        const modelo = getModeloVersao(versao, items.length);
+        const lay = getLayoutForModelo(modelo, cfg, items.length);
+        const sq1 = versao === 'V1' || versao === 'V3';
+        const sq2 = versao === 'V2' || versao === 'V3';
+
+        const rowsSvg = items.map((it, idx) => {
+          const col = lay.cols === 1 ? 0 : (idx < lay.rowsPerCol ? 0 : 1);
+          const row = lay.cols === 1 ? idx : (idx < lay.rowsPerCol ? idx : idx - lay.rowsPerCol);
+          const baseX = col === 0 ? lay.col1X : lay.col2X;
+          const cy = lay.startY + row * lay.stepY;
+          const lblX = baseX - (lay.cols === 1 ? 58 : 48);
+          const fontSize = modelo === '2col40' ? 11 : 13;
+          const bubFont = modelo === '2col40' ? 9 : 10;
+
+          const bubbles = OMR_ALT_LABELS.map((alt, aIdx) => {
+            const cx = baseX + aIdx * lay.stepX;
+            return `
+              <circle cx="${cx}" cy="${cy}" r="${lay.r}" fill="#ffffff" stroke="#111111" stroke-width="1.8" />
+              <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${bubFont}" font-weight="bold" fill="#333333">${alt}</text>
+            `;
+          }).join('');
+
+          return `
+            <text x="${lblX}" y="${cy + 4.5}" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="bold" fill="#111111">${escapeHtml(it.label)}</text>
+            ${bubbles}
+          `;
+        }).join('');
+
+        return `
+          <svg viewBox="0 0 600 840" class="card-svg" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="596" height="836" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+            <!-- 4 Marcadores Fiduciais nos cantos -->
+            <rect x="12" y="12" width="32" height="32" fill="#000000" />
+            <rect x="556" y="12" width="32" height="32" fill="#000000" />
+            <rect x="12" y="796" width="32" height="32" fill="#000000" />
+            <rect x="556" y="796" width="32" height="32" fill="#000000" />
+
+            <!-- Cabeçalho -->
+            <text x="300" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#111111">CARTÃO-RESPOSTA · RECUPERAÇÃO</text>
+            <line x1="60" y1="84" x2="415" y2="84" stroke="#333333" stroke-width="1.2" />
+            <text x="60" y="78" font-family="Arial, sans-serif" font-size="11" fill="#333333">Estudante:</text>
+            <line x1="428" y1="84" x2="540" y2="84" stroke="#333333" stroke-width="1.2" />
+            <text x="428" y="78" font-family="Arial, sans-serif" font-size="11" fill="#333333">Turma:</text>
+            <text x="300" y="114" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#475569">Preencha completamente a bolha correspondente (I, II, III ou IV)</text>
+            <line x1="56" y1="130" x2="544" y2="130" stroke="#94a3b8" stroke-width="1" />
+
+            <!-- Grade de bolhas -->
+            ${rowsSvg}
+
+            <!-- 2 Quadrados ópticos de identificação de versão (canto inferior direito) -->
+            <rect x="${cfg.cal1X - 13}" y="${cfg.calY - 13}" width="26" height="26" fill="${sq1 ? '#000000' : '#ffffff'}" stroke="#000000" stroke-width="2.5" />
+            <rect x="${cfg.cal2X - 13}" y="${cfg.calY - 13}" width="26" height="26" fill="${sq2 ? '#000000' : '#ffffff'}" stroke="#000000" stroke-width="2.5" />
+          </svg>
+        `;
+      }
+
+      function abrirModalImprimirCartoes() {
+        let modo = 'V1';
+        function renderPrintModal() {
+          const cardsPreview = modo === 'MISTO' ? ['V1', 'V1', 'V2', 'V3'] : [modo, modo, modo, modo];
+          abrirModal(`
+            <div class="space-y-3 text-white">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-extrabold text-base">Imprimir Cartões-Resposta (4 por folha A4)</h3>
+                  <p class="text-[11px] text-gray-400">Os cartões saem nas medidas exatas da câmera, sem expor o nome da versão ao estudante.</p>
+                </div>
+                <button id="btn-prt-fechar" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Fechar</button>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                ${[
+                  ['V1', '4× Versão 1 (■□)'],
+                  ['V2', '4× Versão 2 (□■)'],
+                  ['V3', '4× Versão 3 (■■)'],
+                  ['MISTO', 'Misto (2×V1 + V2 + V3)']
+                ].map(([k, lbl]) => `
+                  <button data-prt-modo="${k}" class="btn-prt-modo px-3 py-1.5 rounded-xl text-xs font-bold transition ${modo === k ? 'bg-amarelo text-slate-950' : 'bg-white/10 text-gray-200 hover:bg-white/15'}">${lbl}</button>
+                `).join('')}
+              </div>
+
+              <div class="rounded-2xl bg-white p-2 max-h-[52vh] overflow-y-auto">
+                <div class="grid grid-cols-2 gap-2">
+                  ${cardsPreview.map(v => `<div class="border border-dashed border-slate-400">${buildCardSvg(v)}</div>`).join('')}
+                </div>
+              </div>
+
+              <div class="flex justify-end gap-2 pt-1">
+                <button id="btn-prt-imprimir" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">
+                  🖨️ Abrir Folha A4 para Imprimir / PDF
+                </button>
+              </div>
+            </div>
+          `);
+          document.getElementById('btn-prt-fechar').onclick = () => fecharModal();
+          document.querySelectorAll('.btn-prt-modo').forEach(b => {
+            b.onclick = () => { modo = b.dataset.prtModo; renderPrintModal(); };
+          });
+          document.getElementById('btn-prt-imprimir').onclick = () => {
+            const cards = modo === 'MISTO' ? ['V1', 'V1', 'V2', 'V3'] : [modo, modo, modo, modo];
+            const w = window.open('', '_blank');
+            if (!w) { toast('Permita pop-ups para abrir a folha de impressão.', 'erro'); return; }
+            w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8" /><title>Cartões-Resposta A4 (4 por folha)</title>
+              <style>
+                @page { size: A4 portrait; margin: 6mm; }
+                * { box-sizing: border-box; margin: 0; padding: 0; }
+                body { background: #fff; font-family: Arial, sans-serif; }
+                .sheet { width: 198mm; height: 284mm; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3mm; margin: 0 auto; }
+                .cell { border: 0.4mm dashed #94a3b8; display: flex; align-items: center; justify-content: center; padding: 1.5mm; overflow: hidden; }
+                .card-svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; display: block; }
+              </style></head><body>
+              <div class="sheet">${cards.map(v => `<div class="cell">${buildCardSvg(v)}</div>`).join('')}</div>
+              <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>
+              </body></html>`);
+            w.document.close();
+          };
+        }
+        renderPrintModal();
       }
 
       function getRecItemsMeta(versao) {
@@ -4944,54 +5138,62 @@
       }
 
       function analyzeWarpedCard(warpedImgData, cfg, forcedVersao = null) {
-        // 1. Calibration references from the 4 solid black fiducials & paper margin
+        // 1. Referência de preto nos 4 marcadores fiduciais e branco global no papel
+        const brBlack = samplePatchMean(warpedImgData, 572, 812, 7, 7);
         const blackRef = (
-          samplePatchMean(warpedImgData, 28, 28, 6, 6) +
-          samplePatchMean(warpedImgData, 572, 28, 6, 6) +
-          samplePatchMean(warpedImgData, 28, 812, 6, 6) +
-          samplePatchMean(warpedImgData, 572, 812, 6, 6)
+          samplePatchMean(warpedImgData, 28, 28, 7, 7) +
+          samplePatchMean(warpedImgData, 572, 28, 7, 7) +
+          samplePatchMean(warpedImgData, 28, 812, 7, 7) +
+          brBlack
         ) / 4;
 
         const whiteRef = Math.max(
           blackRef + 40,
           (
-            samplePatchMean(warpedImgData, 300, 75, 25, 10) +
-            samplePatchMean(warpedImgData, 300, 812, 25, 10)
+            samplePatchMean(warpedImgData, 300, 145, 30, 8) +
+            samplePatchMean(warpedImgData, 300, 812, 30, 8)
           ) / 2
         );
 
+        // Referência local no canto inferior direito para leitura robusta dos 2 quadradinhos
+        const brLocalWhite = Math.max(
+          brBlack + 35,
+          samplePatchMean(warpedImgData, 493, 774, 24, 8)
+        );
         const normDark = (val) => Math.max(0, Math.min(1.2, (whiteRef - val) / Math.max(25, whiteRef - blackRef)));
+        const normDarkBR = (val) => Math.max(0, Math.min(1.2, (brLocalWhite - val) / Math.max(25, brLocalWhite - brBlack)));
 
-        // 2. Blind Version Detection via 2 bottom-right optical squares
-        const sq1Dark = normDark(samplePatchMean(warpedImgData, cfg.cal1X, cfg.calY, 8, 8)) > 0.42;
-        const sq2Dark = normDark(samplePatchMean(warpedImgData, cfg.cal2X, cfg.calY, 8, 8)) > 0.42;
+        // 2. Leitura do núcleo (6x6 -> 12x12px) dos 2 quadrados ópticos (ignora a borda preta do quadrado branco!)
+        const sq1Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal1X, cfg.calY, 6, 6));
+        const sq2Score = normDarkBR(samplePatchMean(warpedImgData, cfg.cal2X, cfg.calY, 6, 6));
+        const sq1Dark = sq1Score > 0.45;
+        const sq2Dark = sq2Score > 0.45;
 
         let detectedVersao = 'V1';
         if (sq1Dark && !sq2Dark) detectedVersao = 'V1';
         else if (!sq1Dark && sq2Dark) detectedVersao = 'V2';
         else if (sq1Dark && sq2Dark) detectedVersao = 'V3';
-        else detectedVersao = 'V2';
+        else detectedVersao = sq1Score >= sq2Score ? 'V1' : 'V2';
 
         const versao = forcedVersao || detectedVersao;
         const items = getRecItemsMeta(versao);
-        const rowsPerCol = Math.max(1, Math.ceil(items.length / 2));
-        const startY = rowsPerCol <= 5 ? cfg.startY10 : (rowsPerCol <= 10 ? cfg.startY20 : cfg.startY40);
-        const stepY = rowsPerCol <= 5 ? cfg.rowStepY10 : (rowsPerCol <= 10 ? cfg.rowStepY20 : cfg.rowStepY40);
+        const modelo = getModeloVersao(versao, items.length);
+        const lay = getLayoutForModelo(modelo, cfg, items.length);
 
         const bubbles = [];
         const answers = items.map((it, idx) => {
-          const col = idx < rowsPerCol ? 0 : 1;
-          const row = idx < rowsPerCol ? idx : idx - rowsPerCol;
-          const baseX = col === 0 ? cfg.col1X : cfg.col2X;
-          const cy = startY + row * stepY;
+          const col = lay.cols === 1 ? 0 : (idx < lay.rowsPerCol ? 0 : 1);
+          const row = lay.cols === 1 ? idx : (idx < lay.rowsPerCol ? idx : idx - lay.rowsPerCol);
+          const baseX = col === 0 ? lay.col1X : lay.col2X;
+          const cy = lay.startY + row * lay.stepY;
 
           const scores = OMR_ALT_LABELS.map((_, aIdx) => {
-            const cx = baseX + aIdx * cfg.bubbleStepX;
-            const lum = sampleCircleMean(warpedImgData, cx, cy, cfg.bubbleR * 0.72);
+            const cx = baseX + aIdx * lay.stepX;
+            const lum = sampleCircleMean(warpedImgData, cx, cy, lay.r * 0.68);
             return normDark(lum);
           });
 
-          bubbles.push({ baseX, cy, scores });
+          bubbles.push({ baseX, cy, stepX: lay.stepX, r: lay.r, scores });
 
           const marked = [];
           scores.forEach((sc, aIdx) => {
@@ -5003,7 +5205,7 @@
           return null;
         });
 
-        return { versao, detectedVersao, sq1Dark, sq2Dark, answers, bubbles, items };
+        return { versao, detectedVersao, modelo, sq1Dark, sq2Dark, answers, bubbles, items };
       }
 
       function abrirModalOMR() {
@@ -5116,7 +5318,7 @@
           ].forEach(sq => {
             ctx.strokeStyle = sq.dark ? '#10b981' : '#38bdf8';
             ctx.lineWidth = 2.5;
-            ctx.strokeRect(sq.x - 10, sq.y - 10, 20, 20);
+            ctx.strokeRect(sq.x - 13, sq.y - 13, 26, 26);
           });
 
           omrState.items.forEach((it, idx) => {
@@ -5127,11 +5329,13 @@
             const isCorrect = typeof ans === 'number' && key !== null && ans === key;
             const isNull = ans === null || ans === 'DUPLA';
 
+            const bStep = b.stepX || cfg.bubbleStepX;
+            const bRad = b.r || cfg.bubbleR;
             OMR_ALT_LABELS.forEach((_, aIdx) => {
-              const cx = b.baseX + aIdx * cfg.bubbleStepX;
+              const cx = b.baseX + aIdx * bStep;
               const cy = b.cy;
               ctx.beginPath();
-              ctx.arc(cx, cy, cfg.bubbleR, 0, Math.PI * 2);
+              ctx.arc(cx, cy, bRad, 0, Math.PI * 2);
 
               if (ans === aIdx) {
                 ctx.strokeStyle = key === null ? '#38bdf8' : (isCorrect ? '#10b981' : '#ef4444');
@@ -5515,28 +5719,42 @@
                 </div>
               </div>
 
-              ${omrState.showCalib ? `
+              ${omrState.showCalib ? (() => {
+                const mod = getModeloVersao(omrState.versao, omrState.items.length);
+                const is1c = mod === '1col10';
+                const kStartY = is1c ? 'c1StartY' : (mod === '2col20' ? 'startY20' : 'startY40');
+                const kStepY = is1c ? 'c1StepY' : (mod === '2col20' ? 'rowStepY20' : 'rowStepY40');
+                return `
                 <div class="rounded-2xl bg-black/40 border border-amber-400/30 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                   <label class="flex flex-col gap-1">Limiar escuro (${cfg.threshold.toFixed(2)})
                     <input type="range" min="0.20" max="0.65" step="0.02" value="${cfg.threshold}" data-cfg-key="threshold" class="inp-omr-cfg accent-amber-400" />
                   </label>
-                  <label class="flex flex-col gap-1">Coluna 1 X (${cfg.col1X})
-                    <input type="range" min="60" max="200" step="2" value="${cfg.col1X}" data-cfg-key="col1X" class="inp-omr-cfg accent-amber-400" />
+                  ${is1c ? `
+                    <label class="flex flex-col gap-1">Coluna Central X (${cfg.c1X})
+                      <input type="range" min="140" max="320" step="2" value="${cfg.c1X}" data-cfg-key="c1X" class="inp-omr-cfg accent-amber-400" />
+                    </label>
+                    <label class="flex flex-col gap-1">Passo bolha X (${cfg.c1StepX})
+                      <input type="range" min="36" max="80" step="1" value="${cfg.c1StepX}" data-cfg-key="c1StepX" class="inp-omr-cfg accent-amber-400" />
+                    </label>
+                  ` : `
+                    <label class="flex flex-col gap-1">Coluna 1 X (${cfg.col1X})
+                      <input type="range" min="60" max="200" step="2" value="${cfg.col1X}" data-cfg-key="col1X" class="inp-omr-cfg accent-amber-400" />
+                    </label>
+                    <label class="flex flex-col gap-1">Coluna 2 X (${cfg.col2X})
+                      <input type="range" min="300" max="460" step="2" value="${cfg.col2X}" data-cfg-key="col2X" class="inp-omr-cfg accent-amber-400" />
+                    </label>
+                    <label class="flex flex-col gap-1">Passo bolha X (${cfg.bubbleStepX})
+                      <input type="range" min="30" max="64" step="1" value="${cfg.bubbleStepX}" data-cfg-key="bubbleStepX" class="inp-omr-cfg accent-amber-400" />
+                    </label>
+                  `}
+                  <label class="flex flex-col gap-1">Início Y (${cfg[kStartY]})
+                    <input type="range" min="110" max="300" step="2" value="${cfg[kStartY]}" data-cfg-key="${kStartY}" class="inp-omr-cfg accent-amber-400" />
                   </label>
-                  <label class="flex flex-col gap-1">Coluna 2 X (${cfg.col2X})
-                    <input type="range" min="300" max="460" step="2" value="${cfg.col2X}" data-cfg-key="col2X" class="inp-omr-cfg accent-amber-400" />
+                  <label class="flex flex-col gap-1">Passo linha Y (${cfg[kStepY]})
+                    <input type="range" min="22" max="90" step="0.5" value="${cfg[kStepY]}" data-cfg-key="${kStepY}" class="inp-omr-cfg accent-amber-400" />
                   </label>
-                  <label class="flex flex-col gap-1">Passo bolha X (${cfg.bubbleStepX})
-                    <input type="range" min="30" max="64" step="1" value="${cfg.bubbleStepX}" data-cfg-key="bubbleStepX" class="inp-omr-cfg accent-amber-400" />
-                  </label>
-                  <label class="flex flex-col gap-1">Início Y (${omrState.versao === 'V1' ? cfg.startY10 : cfg.startY20})
-                    <input type="range" min="90" max="320" step="2" value="${omrState.versao === 'V1' ? cfg.startY10 : cfg.startY20}" data-cfg-key="${omrState.versao === 'V1' ? 'startY10' : 'startY20'}" class="inp-omr-cfg accent-amber-400" />
-                  </label>
-                  <label class="flex flex-col gap-1">Passo linha Y (${omrState.versao === 'V1' ? cfg.rowStepY10 : cfg.rowStepY20})
-                    <input type="range" min="28" max="150" step="1" value="${omrState.versao === 'V1' ? cfg.rowStepY10 : cfg.rowStepY20}" data-cfg-key="${omrState.versao === 'V1' ? 'rowStepY10' : 'rowStepY20'}" class="inp-omr-cfg accent-amber-400" />
-                  </label>
-                </div>
-              ` : ''}
+                </div>`;
+              })() : ''}
 
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] text-gray-400 mr-1">Versão:</span>
@@ -6389,6 +6607,15 @@
                           <button data-est-ver="${vk}" class="btn-est-ver px-2.5 py-1 rounded-lg text-xs font-bold ${estVer === vk ? 'bg-amarelo text-slate-950' : 'bg-white/10 text-gray-300'}">${vk}</button>
                         `).join('')}
                         <button id="btn-est-copiar" class="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 text-sky-300">Copiar ${estVer} para outras versões</button>
+                      </div>
+
+                      <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/25 rounded-2xl p-2.5 border border-white/10">
+                        <span class="font-bold text-gray-200">Modelo do cartão (${estVer}):</span>
+                        <select id="sel-est-modelo" class="rounded-xl bg-black/40 border border-white/20 px-2.5 py-1 text-xs text-white outline-none">
+                          ${Object.values(OMR_MODELOS).map(m => `
+                            <option value="${m.id}" ${getModeloVersao(estVer, totalMult) === m.id ? 'selected' : ''}>${escapeHtml(m.nome)}</option>
+                          `).join('')}
+                        </select>
                       </div>
 
                       <div class="flex flex-wrap items-center gap-2 text-xs bg-black/25 rounded-2xl p-2.5 border border-white/10">
@@ -7540,6 +7767,8 @@
         }
         
         if (session.abaProfessor === 'recuperacao') {
+          const btnPrt = document.getElementById('btn-rec-imprimir');
+          if (btnPrt) btnPrt.onclick = () => abrirModalImprimirCartoes();
           const btnGab = document.getElementById('btn-rec-gabaritos');
           if (btnGab) btnGab.onclick = () => abrirModalGabaritos('V1');
           const btnOmr = document.getElementById('btn-rec-omr');
@@ -8016,6 +8245,8 @@
               };
             }
 
+            const selEstMod = document.getElementById('sel-est-modelo');
+            if (selEstMod) selEstMod.onchange = () => { const ev = session.cfgEstVersao || 'V1'; rec.modelos[ev] = selEstMod.value; rec.updatedAt = Date.now(); salvarEstado(); render(); };
             document.querySelectorAll('.btn-est-ver').forEach(b => {
               b.onclick = () => { session.cfgEstVersao = b.dataset.estVer; render(); };
             });
