@@ -5680,6 +5680,22 @@
         renderOmrModal();
       }
 
+      function garantirConfigCampeonatos() {
+        if (!db.config.campeonatos || typeof db.config.campeonatos !== 'object') {
+          db.config.campeonatos = {
+            modo: 'auto',
+            dataInicio: '',
+            dataFim: '2026-12-06',
+            participantes: []
+          };
+        }
+        if (!db.config.campeonatos.modo) db.config.campeonatos.modo = 'auto';
+        if (db.config.campeonatos.dataInicio === undefined) db.config.campeonatos.dataInicio = '';
+        if (db.config.campeonatos.dataFim === undefined) db.config.campeonatos.dataFim = '2026-12-06';
+        if (!Array.isArray(db.config.campeonatos.participantes)) db.config.campeonatos.participantes = [];
+        return db.config.campeonatos;
+      }
+
       function isXadrezVisivel() {
         const cfg = garantirConfigCampeonatos();
         if (cfg.modo === 'oculto') return false;
