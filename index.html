@@ -231,8 +231,14 @@
       transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
       overscroll-behavior: contain;
     }
-    #modal-backdrop, #modal-content, #prof-sidebar-backdrop, #sidebar-spotlight-tour {
+    #modal-backdrop, #prof-sidebar-backdrop, #sidebar-spotlight-tour {
       overscroll-behavior: contain;
+      touch-action: none;
+    }
+    #modal-content, #prof-sidebar .overflow-y-auto, .overflow-y-auto {
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
     }
     body.theme-light #prof-sidebar {
       background: rgba(255, 255, 255, 0.95) !important;
@@ -262,7 +268,6 @@
     <script src="recuperacao.js"></script>
   <script src="omr.js"></script>
   <script>
-    (function () {
       const STORAGE_KEY = 'economia_turma_v1';
       const CLOUD_KEY = 'economia_turma_cloud_cfg';
       const ADMIN_HASH = '8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918';
@@ -1767,9 +1772,11 @@
           <iframe id="iframe-trilha-b2" src="${escapeHtml(finalUrl)}" class="flex-1 w-full border-0 bg-[#fef7ff]"></iframe>
         `;
         overlay.classList.remove('hidden');
+        syncBackgroundScrollLock();
         document.getElementById('btn-fechar-trilha-b2').onclick = () => {
           overlay.classList.add('hidden');
           overlay.innerHTML = '';
+          syncBackgroundScrollLock();
         };
       }
 
@@ -1790,9 +1797,11 @@
           <iframe id="iframe-flashcards" src="${escapeHtml(baseUrl)}" class="flex-1 w-full border-0 bg-[#0d0d16]"></iframe>
         `;
         overlay.classList.remove('hidden');
+        syncBackgroundScrollLock();
         document.getElementById('btn-fechar-flashcards').onclick = () => {
           overlay.classList.add('hidden');
           overlay.innerHTML = '';
+          syncBackgroundScrollLock();
           sincronizarComNuvem(true).then(ok => { if (ok) render(); }).catch(() => {});
         };
       }
@@ -2186,8 +2195,11 @@
         const mb = document.getElementById('modal-backdrop');
         const modalOpen = mb && !mb.classList.contains('hidden');
         const tourOpen = !!document.getElementById('sidebar-spotlight-tour');
+        const trilhaEl = document.getElementById('overlay-trilha-b2');
+        const arenaEl = document.getElementById('overlay-flashcards');
+        const iframeOpen = (trilhaEl && !trilhaEl.classList.contains('hidden')) || (arenaEl && !arenaEl.classList.contains('hidden'));
         const mobileSidebarOpen = typeof session !== 'undefined' && session.modo === 'professor' && session.sidebarAberta && window.innerWidth < 768;
-        return Boolean(modalOpen || tourOpen || mobileSidebarOpen);
+        return Boolean(modalOpen || tourOpen || iframeOpen || mobileSidebarOpen);
       }
 
       function syncBackgroundScrollLock() {
@@ -2216,13 +2228,28 @@
         }
       }
 
-      // Impede touch-scroll no fundo quando o toque ocorre fora de área rolável interna
+      // Permite rolagem dentro do modal/menu ativo e bloqueia rolagem do fundo atrás do modal
       document.addEventListener('touchmove', (e) => {
         if (!_bgScrollLocked) return;
-        const scroller = e.target && e.target.closest ? e.target.closest('#modal-content, #prof-sidebar .overflow-y-auto, .overflow-y-auto') : null;
-        if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
+        const t = e.target;
+        if (t && t.tagName === 'INPUT' && t.type === 'range') return;
+        const inOverlay = t && t.closest && t.closest('#modal-content, #prof-sidebar, #sidebar-spotlight-tour, #overlay-trilha-b2, #overlay-flashcards');
+        if (!inOverlay) {
           if (e.cancelable) e.preventDefault();
+          return;
         }
+        let el = t;
+        let canScroll = false;
+        while (el && el !== document.body && el !== document.documentElement) {
+          if (el.id === 'modal-backdrop' || el.id === 'prof-sidebar-backdrop') break;
+          const oy = window.getComputedStyle(el).overflowY;
+          if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+            canScroll = true;
+            break;
+          }
+          el = el.parentElement;
+        }
+        if (!canScroll && e.cancelable) e.preventDefault();
       }, { passive: false });
 
       let modalHistoryPushed = false;
@@ -7700,7 +7727,6 @@
           if (session.contaAtiva && session.modo !== 'login') render();
         });
       }
-    })();
   </script>
 </body>
 </html>
