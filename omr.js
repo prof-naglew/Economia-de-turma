@@ -655,10 +655,11 @@
         return { versao, detectedVersao, modelo, sq1Dark, sq2Dark, answers, bubbles, items };
       }
 
-      function abrirModalOMR() {
+      function abrirModalOMR(preselectedStudentKey = null) {
         const mc = document.getElementById('modal-content');
         if (mc) { mc.classList.remove('max-w-md'); mc.classList.add('max-w-3xl'); }
         omrState = {
+          reEnvioStudentKey: preselectedStudentKey || null,
           step: 'capture', // 'capture' | 'corners' | 'verify'
           autoCapture: true,
           srcCanvas: null,
@@ -674,7 +675,7 @@
           items: [],
           checkedContents: {},
           alunoBusca: '',
-          selectedStudentKey: (() => {
+          selectedStudentKey: preselectedStudentKey || (() => {
             const pend = getRecParticipantes().filter(al => {
               const st = getRecStudentStats(al);
               return !st.aprovado && !st.temCartaoLido;
@@ -1187,6 +1188,7 @@
           const todosAlunos = getRecParticipantes();
           const alunosPendentes = todosAlunos.filter(al => {
             const st = getRecStudentStats(al);
+            if (omrState.reEnvioStudentKey && `${al.turma}|${al.nome}` === omrState.reEnvioStudentKey) return true;
             return !st.aprovado && !st.temCartaoLido;
           });
           const listaSelect = alunosPendentes.length > 0 ? alunosPendentes : todosAlunos;
@@ -1439,6 +1441,7 @@
                 const st = getRecStudentStats(al);
                 return !st.aprovado && !st.temCartaoLido;
               });
+              omrState.reEnvioStudentKey = null;
               omrState.step = 'capture';
               omrState.srcCanvas = null;
               omrState.srcImgData = null;
