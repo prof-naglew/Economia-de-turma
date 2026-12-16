@@ -5584,7 +5584,7 @@
 
                 if (det.valid) {
                   const isSteady = lastStableCorners && det.corners.every((pt, idx) =>
-                    Math.hypot(pt.x - lastStableCorners[idx].x, pt.y - lastStableCorners[idx].y) <= 9
+                    Math.hypot(pt.x - lastStableCorners[idx].x, pt.y - lastStableCorners[idx].y) <= 12
                   );
                   stableHits = isSteady ? (stableHits + 1) : 1;
                   lastStableCorners = det.corners.map(pt => ({ x: pt.x, y: pt.y }));
