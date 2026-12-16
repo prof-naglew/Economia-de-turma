@@ -4959,12 +4959,12 @@
 
       function detectFourCornersStrict(gray, w, h) {
         const zones = [
-          { name: 'tl', x0: 0.03 * w, x1: 0.34 * w, y0: 0.03 * h, y1: 0.30 * h },
-          { name: 'tr', x0: 0.66 * w, x1: 0.97 * w, y0: 0.03 * h, y1: 0.30 * h },
-          { name: 'bl', x0: 0.03 * w, x1: 0.34 * w, y0: 0.70 * h, y1: 0.97 * h },
-          { name: 'br', x0: 0.66 * w, x1: 0.97 * w, y0: 0.70 * h, y1: 0.97 * h }
+          { name: 'tl', x0: 0.02 * w, x1: 0.40 * w, y0: 0.02 * h, y1: 0.35 * h },
+          { name: 'tr', x0: 0.60 * w, x1: 0.98 * w, y0: 0.02 * h, y1: 0.35 * h },
+          { name: 'bl', x0: 0.02 * w, x1: 0.40 * w, y0: 0.65 * h, y1: 0.98 * h },
+          { name: 'br', x0: 0.60 * w, x1: 0.98 * w, y0: 0.65 * h, y1: 0.98 * h }
         ];
-        const win = Math.max(7, Math.round(Math.min(w, h) * 0.03));
+        const win = Math.max(7, Math.round(Math.min(w, h) * 0.028));
         const half = Math.floor(win / 2);
         const step = Math.max(2, Math.floor(win / 3));
 
@@ -4975,8 +4975,8 @@
           let bestX = (z.x0 + z.x1) / 2;
           let bestY = (z.y0 + z.y1) / 2;
 
-          for (let cy = Math.floor(z.y0) + half; cy <= Math.floor(z.y1) - half; cy += step) {
-            for (let cx = Math.floor(z.x0) + half; cx <= Math.floor(z.x1) - half; cx += step) {
+          for (let cy = Math.floor(z.y0) + half + 4; cy <= Math.floor(z.y1) - half - 4; cy += step) {
+            for (let cx = Math.floor(z.x0) + half + 4; cx <= Math.floor(z.x1) - half - 4; cx += step) {
               let innerSum = 0, innerCnt = 0;
               for (let dy = -half; dy <= half; dy += 2) {
                 for (let dx = -half; dx <= half; dx += 2) {
@@ -4985,19 +4985,22 @@
                 }
               }
               const innerMean = innerSum / innerCnt;
-              if (innerMean > 135) continue;
-              const ringR = Math.round(win * 1.25);
-              let ringSum = 0, ringCnt = 0;
+              if (innerMean > 155) continue;
+
+              const ringR = Math.round(win * 1.35);
+              let ringSum = 0, brightCount = 0;
               for (let a = 0; a < 8; a++) {
                 const ang = (a * Math.PI) / 4;
                 const rx = Math.min(w - 1, Math.max(0, Math.round(cx + Math.cos(ang) * ringR)));
                 const ry = Math.min(h - 1, Math.max(0, Math.round(cy + Math.sin(ang) * ringR)));
-                ringSum += gray[ry * w + rx];
-                ringCnt++;
+                const rv = gray[ry * w + rx];
+                ringSum += rv;
+                if (rv - innerMean >= 38) brightCount++;
               }
-              const ringMean = ringSum / ringCnt;
+              if (brightCount < 4) continue; // Exige papel branco ao redor do quadrado preto
+              const ringMean = ringSum / 8;
               const contrast = ringMean - innerMean;
-              const score = contrast - innerMean * 0.4;
+              const score = contrast + brightCount * 8 - innerMean * 0.4;
               if (score > bestScore) {
                 bestScore = score;
                 bestContrast = contrast;
@@ -5009,7 +5012,8 @@
           }
 
           let sumX = 0, sumY = 0, cnt = 0;
-          const refR = Math.round(win * 0.9);
+          let minX = w, maxX = 0, minY = h, maxY = 0;
+          const refR = Math.round(win * 0.78);
           let minVal = 255, maxVal = 0;
           for (let dy = -refR; dy <= refR; dy++) {
             const yy = Math.min(h - 1, Math.max(0, bestY + dy));
@@ -5027,11 +5031,16 @@
               const xx = Math.min(w - 1, Math.max(0, bestX + dx));
               if (gray[yy * w + xx] <= cut) {
                 sumX += xx; sumY += yy; cnt++;
+                if (xx < minX) minX = xx; if (xx > maxX) maxX = xx;
+                if (yy < minY) minY = yy; if (yy > maxY) maxY = yy;
               }
             }
           }
+          const bw = Math.max(1, maxX - minX + 1);
+          const bh = Math.max(1, maxY - minY + 1);
+          const squareLike = Math.max(bw / bh, bh / bw) <= 2.3;
           const pt = cnt > 8 ? { x: sumX / cnt, y: sumY / cnt } : { x: bestX, y: bestY };
-          const ok = bestContrast >= 36 && bestInner <= 115 && cnt >= 6;
+          const ok = bestContrast >= 36 && bestInner <= 145 && cnt >= 6 && squareLike;
           return { pt, ok };
         });
 
@@ -5048,10 +5057,10 @@
           corners[2].x < corners[3].x &&
           corners[0].y < corners[2].y &&
           corners[1].y < corners[3].y &&
-          avgW > w * 0.38 &&
-          avgH > h * 0.42 &&
-          Math.abs(topW - botW) / Math.max(1, avgW) < 0.25 &&
-          Math.abs(leftH - rightH) / Math.max(1, avgH) < 0.25
+          avgW > w * 0.34 &&
+          avgH > h * 0.38 &&
+          Math.abs(topW - botW) / Math.max(1, avgW) < 0.28 &&
+          Math.abs(leftH - rightH) / Math.max(1, avgH) < 0.28
         );
         return { corners, valid: allOk && geomOk };
       }
@@ -5249,9 +5258,57 @@
           omrState.checkedContents = map;
         }
 
+        function refineCornersAfterWarp(srcImgData, corners) {
+          const w1 = warpCardToCanvas(srcImgData, corners, 600, 840);
+          const targets = [{ x: 28, y: 28 }, { x: 572, y: 28 }, { x: 28, y: 812 }, { x: 572, y: 812 }];
+          const H = computeHomography(corners, targets);
+          if (!H) return w1;
+          let moved = false;
+          const refined = corners.map((c, idx) => {
+            const t = targets[idx];
+            let minV = 255, maxV = 0;
+            for (let dy = -16; dy <= 16; dy++) {
+              for (let dx = -16; dx <= 16; dx++) {
+                const px = Math.min(599, Math.max(0, t.x + dx));
+                const py = Math.min(839, Math.max(0, t.y + dy));
+                const i = (py * 600 + px) * 4;
+                const v = 0.299 * w1.data[i] + 0.587 * w1.data[i + 1] + 0.114 * w1.data[i + 2];
+                if (v < minV) minV = v; if (v > maxV) maxV = v;
+              }
+            }
+            if (maxV - minV < 35) return c;
+            const cut = minV + (maxV - minV) * 0.35;
+            let sx = 0, sy = 0, cnt = 0;
+            for (let dy = -14; dy <= 14; dy++) {
+              for (let dx = -14; dx <= 14; dx++) {
+                const px = Math.min(599, Math.max(0, t.x + dx));
+                const py = Math.min(839, Math.max(0, t.y + dy));
+                const i = (py * 600 + px) * 4;
+                const v = 0.299 * w1.data[i] + 0.587 * w1.data[i + 1] + 0.114 * w1.data[i + 2];
+                if (v <= cut) { sx += px; sy += py; cnt++; }
+              }
+            }
+            if (cnt < 25) return c;
+            const cu = sx / cnt, cv = sy / cnt;
+            if (Math.hypot(cu - t.x, cv - t.y) >= 1.5) {
+              const den = H[6] * cu + H[7] * cv + H[8];
+              moved = true;
+              return { x: (H[0] * cu + H[1] * cv + H[2]) / den, y: (H[3] * cu + H[4] * cv + H[5]) / den };
+            }
+            return c;
+          });
+          if (moved) {
+            omrState.corners = refined;
+            return warpCardToCanvas(srcImgData, refined, 600, 840);
+          }
+          return w1;
+        }
+
         function processFromCorners(forcedVersao = null) {
           const cfg = getOmrGridConfig();
-          const warped = warpCardToCanvas(omrState.srcImgData, omrState.corners, 600, 840);
+          const warped = forcedVersao
+            ? warpCardToCanvas(omrState.srcImgData, omrState.corners, 600, 840)
+            : refineCornersAfterWarp(omrState.srcImgData, omrState.corners);
           const res = analyzeWarpedCard(warped, cfg, forcedVersao);
           omrState.warpedImgData = warped;
           omrState.versao = res.versao;
@@ -5285,12 +5342,12 @@
           }
           omrState.srcCanvas = c;
           omrState.srcImgData = imgData;
-          if (preCorners) {
+          const det = detectFourCornersStrict(gray, sw, sh);
+          if (!det.valid && preCorners) {
             omrState.corners = preCorners.map(pt => ({ x: pt.x * scale, y: pt.y * scale }));
             processFromCorners(null);
             return;
           }
-          const det = detectFourCornersStrict(gray, sw, sh);
           omrState.corners = det.corners;
           if (!det.valid) {
             omrState.step = 'corners';
@@ -5464,6 +5521,7 @@
               probeCanvas.height = probeH;
               const pCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
               let stableHits = 0;
+              let lastStableCorners = null;
 
               omrLiveTimer = setInterval(() => {
                 if (!video || !video.videoWidth || !video.videoHeight || omrState.step !== 'capture') return;
@@ -5515,14 +5573,18 @@
                 }
 
                 if (det.valid) {
-                  stableHits++;
+                  const isSteady = lastStableCorners && det.corners.every((pt, idx) =>
+                    Math.hypot(pt.x - lastStableCorners[idx].x, pt.y - lastStableCorners[idx].y) <= 7
+                  );
+                  stableHits = isSteady ? (stableHits + 1) : 1;
+                  lastStableCorners = det.corners.map(pt => ({ x: pt.x, y: pt.y }));
                   if (liveBadge) {
                     liveBadge.textContent = omrState.autoCapture
-                      ? `4 cantos detectados (${stableHits}/3) · Segure firme...`
+                      ? `4 cantos detectados (${stableHits}/6) · Segure firme...`
                       : '4 cantos detectados ✓ Clique em Capturar';
                     liveBadge.className = 'pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-emerald-600/90 text-[11px] font-extrabold text-white border border-emerald-300 whitespace-nowrap';
                   }
-                  if (omrState.autoCapture && stableHits >= 3) {
+                  if (omrState.autoCapture && stableHits >= 6) {
                     try { if (navigator.vibrate) navigator.vibrate(60); } catch (_) {}
                     // Capture cropped video region at high resolution using detected corners
                     const capC = document.createElement('canvas');
@@ -5537,6 +5599,7 @@
                   }
                 } else {
                   stableHits = 0;
+                  lastStableCorners = null;
                   if (liveBadge) {
                     liveBadge.textContent = 'Alinhe os 4 quadrados pretos na moldura';
                     liveBadge.className = 'pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-[11px] font-bold text-amber-300 border border-white/15 whitespace-nowrap';
