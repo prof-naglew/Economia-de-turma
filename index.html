@@ -4964,9 +4964,9 @@
           { name: 'bl', x0: 0.02 * w, x1: 0.40 * w, y0: 0.65 * h, y1: 0.98 * h },
           { name: 'br', x0: 0.60 * w, x1: 0.98 * w, y0: 0.65 * h, y1: 0.98 * h }
         ];
-        const win = Math.max(7, Math.round(Math.min(w, h) * 0.028));
+        const win = Math.max(5, Math.round(Math.min(w, h) * 0.017));
         const half = Math.floor(win / 2);
-        const step = Math.max(2, Math.floor(win / 3));
+        const step = Math.max(2, Math.floor(win / 2));
 
         const results = zones.map(z => {
           let bestScore = -1e9;
@@ -4987,7 +4987,7 @@
               const innerMean = innerSum / innerCnt;
               if (innerMean > 155) continue;
 
-              const ringR = Math.round(win * 1.35);
+              const ringR = Math.max(10, Math.round(Math.min(w, h) * 0.036));
               let ringSum = 0, brightCount = 0;
               for (let a = 0; a < 8; a++) {
                 const ang = (a * Math.PI) / 4;
@@ -4998,16 +4998,24 @@
                 if (rv - innerMean >= 38) brightCount++;
               }
               if (brightCount < 4) continue; // Exige papel branco ao redor do quadrado preto
+              // Verifica os 4 sub-cantos internos para distinguir quadrado cheio de círculo/bolha marcada
+              const ch = Math.max(2, Math.floor(half * 0.68));
+              const cTL = gray[(cy - ch) * w + (cx - ch)];
+              const cTR = gray[(cy - ch) * w + (cx + ch)];
+              const cBL = gray[(cy + ch) * w + (cx - ch)];
+              const cBR = gray[(cy + ch) * w + (cx + ch)];
+              const subCornersDark = [cTL, cTR, cBL, cBR].filter(v => v <= innerMean + 45).length;
               const ringMean = ringSum / 8;
               const contrast = ringMean - innerMean;
+              if (contrast < 40) continue;
               const cornerBias = z.name === 'br'
-                ? (cx / w + cy / h) * 28
+                ? (cx / w + cy / h) * 450
                 : z.name === 'tl'
-                  ? (-cx / w - cy / h) * 14
+                  ? (-cx / w - cy / h) * 450
                   : z.name === 'tr'
-                    ? (cx / w - cy / h) * 14
-                    : (-cx / w + cy / h) * 14;
-              const score = contrast + brightCount * 8 - innerMean * 0.4 + cornerBias;
+                    ? (cx / w - cy / h) * 450
+                    : (-cx / w + cy / h) * 450;
+              const score = Math.min(120, contrast) * 0.35 + subCornersDark * 8 - innerMean * 0.15 + cornerBias;
               if (score > bestScore) {
                 bestScore = score;
                 bestContrast = contrast;
@@ -5020,7 +5028,7 @@
 
           let sumX = 0, sumY = 0, cnt = 0;
           let minX = w, maxX = 0, minY = h, maxY = 0;
-          const refR = Math.round(win * 0.78);
+          const refR = Math.max(6, Math.round(win * 1.15));
           let minVal = 255, maxVal = 0;
           for (let dy = -refR; dy <= refR; dy++) {
             const yy = Math.min(h - 1, Math.max(0, bestY + dy));
