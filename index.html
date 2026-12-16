@@ -5000,7 +5000,14 @@
               if (brightCount < 4) continue; // Exige papel branco ao redor do quadrado preto
               const ringMean = ringSum / 8;
               const contrast = ringMean - innerMean;
-              const score = contrast + brightCount * 8 - innerMean * 0.4;
+              const cornerBias = z.name === 'br'
+                ? (cx / w + cy / h) * 28
+                : z.name === 'tl'
+                  ? (-cx / w - cy / h) * 14
+                  : z.name === 'tr'
+                    ? (cx / w - cy / h) * 14
+                    : (-cx / w + cy / h) * 14;
+              const score = contrast + brightCount * 8 - innerMean * 0.4 + cornerBias;
               if (score > bestScore) {
                 bestScore = score;
                 bestContrast = contrast;
@@ -5136,7 +5143,10 @@
           for (let x = x0; x <= x1; x++) {
             if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2) {
               const idx = (y * w + x) * 4;
-              sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+              const rr = d[idx], gg = d[idx + 1], bb = d[idx + 2];
+              const lum = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+              const blueInkAware = 0.65 * rr + 0.35 * gg;
+              sum += Math.min(lum, blueInkAware);
               cnt++;
             }
           }
@@ -5574,7 +5584,7 @@
 
                 if (det.valid) {
                   const isSteady = lastStableCorners && det.corners.every((pt, idx) =>
-                    Math.hypot(pt.x - lastStableCorners[idx].x, pt.y - lastStableCorners[idx].y) <= 7
+                    Math.hypot(pt.x - lastStableCorners[idx].x, pt.y - lastStableCorners[idx].y) <= 9
                   );
                   stableHits = isSteady ? (stableHits + 1) : 1;
                   lastStableCorners = det.corners.map(pt => ({ x: pt.x, y: pt.y }));
