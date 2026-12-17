@@ -6172,7 +6172,7 @@
               const visiveis = getRecParticipantes().map(al => ({ ...al, ...getRecStudentStats(al) })).filter(a => {
                 if (filtroTurma !== 'todas' && a.turma !== filtroTurma) return false;
                 if (filtroStatus === 'aprovados' && !a.aprovado) return false;
-                if (filtroStatus === 'andamento' && (a.aprovado || a.provaFinal)) return false;
+                if (filtroStatus === 'reprovados' && !a.reprovado) return false;
                 if (filtroStatus === 'pf' && !a.provaFinal) return false;
                 if (busca && !a.nome.toLowerCase().includes(busca) && !a.turma.toLowerCase().includes(busca)) return false;
                 return true;
@@ -6215,16 +6215,27 @@
             inp.onchange = () => {
               const rec = garantirEstadoRecuperacao();
               const k = inp.dataset.recAberta;
-              const val = inp.value === '' ? 0 : Math.max(0, Math.min(5, Number(String(inp.value).replace(',', '.')) || 0));
               if (!rec.pfRegistros[k]) rec.pfRegistros[k] = {};
               const prev = rec.pfRegistros[k];
               const esc = Number(prev.notaEscaneada || 0);
-              prev.notaAberta = Math.round(val * 100) / 100;
-              prev.pontos = Math.round((esc + prev.notaAberta) * 100) / 100;
-              prev.updatedAt = Date.now();
-              rec.updatedAt = Date.now();
-              salvarEstado();
-              toast(`Parte aberta salva (${prev.notaAberta.toFixed(1).replace('.', ',')} pt).`, 'sucesso');
+              const rawVal = String(inp.value).trim();
+              if (rawVal === '') {
+                prev.notaAberta = null;
+                prev.pontos = Math.round(esc * 100) / 100;
+                prev.updatedAt = Date.now();
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                toast('Parte aberta limpa (aguardando lançamento).', 'info');
+              } else {
+                const parsed = Number(rawVal.replace(',', '.'));
+                const val = Number.isFinite(parsed) ? Math.max(0, Math.min(5, parsed)) : 0;
+                prev.notaAberta = Math.round(val * 100) / 100;
+                prev.pontos = Math.round((esc + prev.notaAberta) * 100) / 100;
+                prev.updatedAt = Date.now();
+                rec.updatedAt = Date.now();
+                salvarEstado();
+                toast(`Parte aberta salva (${prev.notaAberta.toFixed(1).replace('.', ',')} pt).`, 'sucesso');
+              }
               render();
             };
           });

@@ -1400,9 +1400,10 @@
             if (!k) { toast('Selecione um estudante.', 'erro'); return false; }
             if (!rec2.pfRegistros || typeof rec2.pfRegistros !== 'object') rec2.pfRegistros = {};
             const prev = rec2.pfRegistros[k] || {};
-            const notaAberta = Number(prev.notaAberta || 0);
+            const temPrevAberta = prev.notaAberta !== undefined && prev.notaAberta !== null && prev.notaAberta !== '';
+            const notaAberta = temPrevAberta ? Number(prev.notaAberta) : null;
             const fotoDataUrl = gerarFotoCompactaOMR() || prev.fotoDataUrl || '';
-            const totalComAberta = Math.round((pontosPF + notaAberta) * 100) / 100;
+            const totalComAberta = Math.round((pontosPF + (temPrevAberta ? notaAberta : 0)) * 100) / 100;
             rec2.pfRegistros[k] = {
               versao: omrState.versao,
               acertos,

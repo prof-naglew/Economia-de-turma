@@ -224,26 +224,31 @@ const REC_2026_CONTEUDOS = [
         const valorItemPF = Number(cfg.valorItemPF !== undefined ? cfg.valorItemPF : 0.5);
         const metaPF = Number(cfg.metaPF !== undefined ? cfg.metaPF : 5.0);
         const temCartaoLido = !!(pfReg && (pfReg.versao || pfReg.fotoDataUrl || pfReg.totalItens));
+        const precisaAberta = !temCartaoLido || (pfReg && pfReg.versao === 'V1');
+        const temNotaAberta = !!(pfReg && pfReg.notaAberta !== undefined && pfReg.notaAberta !== null && pfReg.notaAberta !== '');
         const notaEscaneada = pfReg
           ? Math.round(Number(pfReg.notaEscaneada !== undefined ? pfReg.notaEscaneada : (temCartaoLido ? (Number(pfReg.acertos || 0) * valorItemPF) : 0)) * 100) / 100
           : 0;
-        const notaAberta = pfReg && pfReg.notaAberta !== undefined
-          ? Math.round(Number(pfReg.notaAberta || 0) * 100) / 100
-          : 0;
-        const pfPontos = Math.round((notaEscaneada + notaAberta) * 100) / 100;
+        const notaAberta = temNotaAberta
+          ? Math.round(Number(pfReg.notaAberta) * 100) / 100
+          : null;
+        const pfPontos = Math.round((notaEscaneada + (temNotaAberta ? notaAberta : 0)) * 100) / 100;
         const restantePF = Math.max(0, Math.round((metaPF - pfPontos) * 100) / 100);
-        const aprovadoPF = !!(temCartaoLido || notaAberta > 0) && pfPontos >= metaPF - 0.001;
+        const pfCompleta = temCartaoLido && (!precisaAberta || temNotaAberta);
+        const aprovadoPF = pfCompleta && pfPontos >= metaPF - 0.001;
+        const reprovadoPF = !aprovadoConteudo && pfCompleta && pfPontos < metaPF - 0.001;
 
         const dataFim = rec.dataFimConteudo || '';
         const prazoEncerrado = !!dataFim && hojeISO() >= dataFim;
         const aprovado = aprovadoConteudo || aprovadoPF;
-        const provaFinal = !aprovado && (meta > teto || prazoEncerrado);
-        const pontos = (temCartaoLido || notaAberta > 0) ? pfPontos : pontosConteudo;
-        const restante = (provaFinal || temCartaoLido || notaAberta > 0) ? restantePF : restanteConteudo;
+        const reprovado = reprovadoPF;
+        const provaFinal = !aprovado && !reprovado && (meta > teto || prazoEncerrado || temCartaoLido || temNotaAberta);
+        const pontos = (temCartaoLido || temNotaAberta) ? pfPontos : pontosConteudo;
+        const restante = (provaFinal || reprovado || temCartaoLido || temNotaAberta) ? restantePF : restanteConteudo;
         return {
           key, meta, map, concluidos, pontos, pontosConteudo, restante,
-          aprovado, aprovadoConteudo, aprovadoPF, provaFinal, prazoEncerrado,
-          ptPorCont, pfReg, temCartaoLido, notaEscaneada, notaAberta, pfPontos, metaPF, restantePF, valorItemPF
+          aprovado, aprovadoConteudo, aprovadoPF, reprovado, reprovadoPF, pfCompleta, provaFinal, prazoEncerrado,
+          ptPorCont, pfReg, temCartaoLido, temNotaAberta, precisaAberta, notaEscaneada, notaAberta, pfPontos, metaPF, restantePF, valorItemPF
         };
       }
 
@@ -254,13 +259,13 @@ const REC_2026_CONTEUDOS = [
 
         const enriched = getRecParticipantes().map(al => ({ ...al, ...getRecStudentStats(al) }));
         const totalAprov = enriched.filter(a => a.aprovado).length;
-        const totalAnd = enriched.filter(a => !a.aprovado && !a.provaFinal).length;
+        const totalReprov = enriched.filter(a => a.reprovado).length;
         const totalPF = enriched.filter(a => a.provaFinal).length;
 
         const filtrados = enriched.filter(a => {
           if (filtroTurma !== 'todas' && a.turma !== filtroTurma) return false;
           if (filtroStatus === 'aprovados' && !a.aprovado) return false;
-          if (filtroStatus === 'andamento' && (a.aprovado || a.provaFinal)) return false;
+          if (filtroStatus === 'reprovados' && !a.reprovado) return false;
           if (filtroStatus === 'pf' && !a.provaFinal) return false;
           if (busca && !a.nome.toLowerCase().includes(busca) && !a.turma.toLowerCase().includes(busca)) return false;
           return true;
@@ -295,21 +300,21 @@ const REC_2026_CONTEUDOS = [
                   <div class="text-lg font-extrabold text-emerald-300">${totalAprov}</div>
                   <div class="text-[10px] font-bold text-emerald-200/80 uppercase">Aprovados</div>
                 </div>
-                <div class="rounded-2xl bg-amber-500/15 border border-amber-400/30 p-2">
-                  <div class="text-lg font-extrabold text-amber-300">${totalAnd}</div>
-                  <div class="text-[10px] font-bold text-amber-200/80 uppercase">Em andamento</div>
-                </div>
                 <div class="rounded-2xl bg-rose-500/15 border border-rose-400/30 p-2">
-                  <div class="text-lg font-extrabold text-rose-300">${totalPF}</div>
-                  <div class="text-[10px] font-bold text-rose-200/80 uppercase">Prova Final</div>
+                  <div class="text-lg font-extrabold text-rose-300">${totalReprov}</div>
+                  <div class="text-[10px] font-bold text-rose-200/80 uppercase">Reprovados</div>
+                </div>
+                <div class="rounded-2xl bg-amber-500/15 border border-amber-400/30 p-2">
+                  <div class="text-lg font-extrabold text-amber-300">${totalPF}</div>
+                  <div class="text-[10px] font-bold text-amber-200/80 uppercase">Prova Final</div>
                 </div>
               </div>
 
               <div class="flex flex-wrap gap-1.5 mb-2">
                 ${[
                   ['todos', `Todos (${enriched.length})`],
-                  ['andamento', `Em andamento (${totalAnd})`],
                   ['aprovados', `Aprovados (${totalAprov})`],
+                  ['reprovados', `Reprovados (${totalReprov})`],
                   ['pf', `Prova Final (${totalPF})`]
                 ].map(([k, lbl]) => `
                   <button data-rec-status="${k}" class="btn-rec-status px-2.5 py-1 rounded-xl text-xs font-bold transition ${filtroStatus === k ? 'bg-amarelo text-slate-950' : 'bg-white/5 text-gray-300 hover:bg-white/10'}">${lbl}</button>
@@ -352,24 +357,24 @@ const REC_2026_CONTEUDOS = [
               ${filtrados.length === 0 ? `<div class="glass-card rounded-2xl p-6 text-center text-xs text-gray-400">Nenhum estudante encontrado neste filtro.</div>` : filtrados.map(al => {
                 const minMap = session.recMinimizados || {};
                 const isMin = !!minMap[al.key];
+                const modoConteudoAtivo = al.aprovadoConteudo || !al.prazoEncerrado;
+                const mostrarPainelPF = !al.aprovadoConteudo && (al.prazoEncerrado || al.provaFinal || al.reprovado || al.temCartaoLido || al.temNotaAberta);
                 const badgeCls = al.aprovado
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                  : (al.provaFinal ? 'bg-rose-500/20 text-rose-300 border-rose-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40');
+                  : (al.reprovado ? 'bg-rose-500/20 text-rose-300 border-rose-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40');
                 const badgeTxt = al.aprovado
                   ? 'APROVADO ✓'
-                  : ((al.temCartaoLido || al.notaAberta > 0) ? `PF · falta ${fmt(al.restantePF)}` : (al.provaFinal ? 'Prova Final · Aguardando' : `Falta ${fmt(al.restante)} pt`));
-                const pfDen = (al.provaFinal || al.temCartaoLido || al.notaAberta > 0) ? al.metaPF : Math.max(0.01, al.meta);
-                const pfNum = (al.provaFinal || al.temCartaoLido || al.notaAberta > 0) ? al.pfPontos : al.pontos;
-                const pct = Math.min(100, Math.round((pfNum / Math.max(0.01, pfDen)) * 100));
+                  : (al.reprovado ? 'REPROVADO' : 'Prova Final');
+                const pct = Math.min(100, Math.round((al.pontos / Math.max(0.01, al.meta)) * 100));
                 const cartaoTag = al.temCartaoLido
                   ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40">📄 Cartão ${escapeHtml(al.pfReg.versao || '')} lançado (${al.pfReg.acertos} ac. · ${fmt(al.notaEscaneada)} pts)</span>`
                   : '';
                 const fotoBtn = (al.pfReg && al.pfReg.fotoDataUrl)
                   ? `<button data-rec-foto="${escapeHtml(al.key)}" class="btn-rec-foto text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-500/25 hover:bg-purple-500/40 text-purple-200 border border-purple-400/40 transition">📷 Ver Foto</button>`
                   : '';
-                const mostraParteAberta = !al.temCartaoLido || (al.pfReg && al.pfReg.versao === 'V1') || al.notaAberta > 0;
+                const mostraParteAberta = !al.temCartaoLido || (al.pfReg && al.pfReg.versao === 'V1') || al.temNotaAberta;
                 return `
-                  <div class="glass-card rounded-2xl p-3 border ${al.aprovado ? 'border-emerald-400/40 bg-emerald-500/5' : 'border-white/10'}">
+                  <div class="glass-card rounded-2xl p-3 border ${al.aprovado ? 'border-emerald-400/40 bg-emerald-500/5' : (al.reprovado ? 'border-rose-400/40 bg-rose-500/5' : 'border-white/10')}">
                     <div class="flex items-start justify-between gap-2 ${isMin ? '' : 'mb-2'}">
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -381,14 +386,11 @@ const REC_2026_CONTEUDOS = [
                           ${fotoBtn}
                         </div>
                         ${isMin ? '' : `
-                          <div class="text-[11px] text-gray-300 mt-1.5 flex items-center gap-2 flex-wrap">
-                            ${(al.provaFinal || al.temCartaoLido || al.notaAberta > 0)
-                              ? `<span>Prova Final: <strong class="text-white">${fmt(al.pfPontos)}</strong> / Meta: <strong class="text-amber-300">${fmt(al.metaPF)}</strong></span>`
-                              : `<span>Conquistado: <strong class="text-white">${fmt(al.pontos)}</strong> / Meta: <strong class="text-amber-300">${fmt(al.meta)}</strong></span>
-                                 <button data-rec-meta="${escapeHtml(al.key)}" class="btn-rec-meta text-[10px] underline text-sky-300 hover:text-sky-200">Editar meta</button>`
-                            }
-                          </div>
-                          ${(al.provaFinal || al.temCartaoLido || al.notaAberta > 0) ? `
+                          ${mostrarPainelPF ? `
+                            <div class="text-[11px] text-gray-300 mt-1.5 flex items-center gap-2 flex-wrap">
+                              <span>Nota final: <strong class="text-white">${(al.temCartaoLido || al.temNotaAberta) ? fmt(al.pfPontos) : '—'}</strong></span>
+                              ${al.provaFinal && al.temCartaoLido && al.precisaAberta && !al.temNotaAberta ? `<span class="text-amber-300 text-[10px] font-bold">· Aguardando nota da parte aberta</span>` : ''}
+                            </div>
                             <div class="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                               <div class="rounded-xl bg-black/25 border border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2">
                                 <span class="text-gray-400">Nota escaneada:</span>
@@ -397,7 +399,7 @@ const REC_2026_CONTEUDOS = [
                               ${mostraParteAberta ? `
                                 <label class="rounded-xl bg-black/25 border border-white/10 px-2.5 py-1 flex items-center justify-between gap-2">
                                   <span class="text-gray-400">Parte aberta:</span>
-                                  <input type="number" step="0.1" min="0" max="5" value="${al.notaAberta ? al.notaAberta : ''}" placeholder="0,0" data-rec-aberta="${escapeHtml(al.key)}" class="inp-rec-aberta w-16 rounded-lg bg-black/50 border border-white/20 px-1.5 py-0.5 text-right text-xs font-bold text-amber-300 outline-none focus:border-amber-400" />
+                                  <input type="number" step="0.1" min="0" max="5" value="${al.temNotaAberta ? al.notaAberta : ''}" placeholder="—" data-rec-aberta="${escapeHtml(al.key)}" class="inp-rec-aberta w-16 rounded-lg bg-black/50 border border-white/20 px-1.5 py-0.5 text-right text-xs font-bold text-amber-300 outline-none focus:border-amber-400" />
                                 </label>
                               ` : `
                                 <div class="rounded-xl bg-black/20 border border-white/5 px-2.5 py-1.5 flex items-center justify-between text-gray-500">
@@ -406,13 +408,18 @@ const REC_2026_CONTEUDOS = [
                                 </div>
                               `}
                             </div>
-                          ` : ''}
+                          ` : `
+                            <div class="text-[11px] text-gray-300 mt-1.5 flex items-center gap-2 flex-wrap">
+                              <span>Conquistado: <strong class="text-white">${fmt(al.pontos)}</strong> / Meta: <strong class="text-amber-300">${fmt(al.meta)}</strong></span>
+                              <button data-rec-meta="${escapeHtml(al.key)}" class="btn-rec-meta text-[10px] underline text-sky-300 hover:text-sky-200">Editar meta</button>
+                            </div>
+                          `}
                         `}
                       </div>
                       <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-full border ${badgeCls}">${badgeTxt}</span>
                     </div>
 
-                    ${isMin ? '' : `
+                    ${(!isMin && modoConteudoAtivo) ? `
                       <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden mb-2.5">
                         <div class="h-full transition-all ${al.aprovado ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${pct}%"></div>
                       </div>
@@ -432,7 +439,7 @@ const REC_2026_CONTEUDOS = [
                           `;
                         }).join('')}
                       </div>
-                    `}
+                    ` : ''}
                   </div>
                 `;
               }).join('')}
